@@ -365,13 +365,25 @@ dialog{border:0;border-radius:19px;max-width:min(92vw,490px);width:100%;max-heig
 .expense small{display:block;color:var(--sub);margin-top:3px}
 .expense svg,.typeedit svg{color:#8c9d95}
 .coin{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-weight:600}
-.typeedit svg{margin:0 8px}
 .coin{color:var(--accent)}
-.colorPicker{display:flex;align-items:center;gap:12px}
-.colorPicker input[type=color]{width:38px;min-height:36px;height:36px;padding:0;border:none;flex:none}
-.colorPicker input::-webkit-color-swatch{border:none;border-radius:8px}
-.colorPicker input[type=range]{padding:0;height:38px;min-height:38px;border:none;touch-action:pan-y;background:linear-gradient(to right,#ab3030,#abab30,#30ab30,#30abab,#3030ab,#ab30ab,#ab3030) center/100% 9px no-repeat}
-.colorPicker input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;background:white;border-radius:50%;box-shadow:0 1px 4px #173f3180;border:1px solid #fff}
+.typeList .hint{margin:0 0 8px 4px}
+.typeRow,.toneTools{display:flex;align-items:center;gap:9px}
+.typeRow{min-height:51px}
+.typeList .typeedit+.typeedit{border-top:1px solid #edf1ef}
+.typeRow input{flex:1;border:0;padding:9px 2px;background:transparent;outline:none}
+.typeRow input:focus{box-shadow:inset 0 -1px var(--pine);border-radius:0}
+.typeRow .ib svg{width:16px}
+.colorDot{width:40px;height:44px;flex:none}
+.colorDot:before{content:'';width:23px;height:23px;background:var(--dot);border-radius:50%;box-shadow:inset 0 0 0 1px #102b2110}
+.colorDot[aria-expanded=true]:before{box-shadow:0 0 0 3px white,0 0 0 4.5px var(--dot)}
+.colorPicker{padding:13px 14px 1px;margin:0 0 12px;border-radius:16px;background:#f4f7f5;scroll-margin-block:64px 90px}
+.tonePad{height:112px;touch-action:none;border-radius:11px;position:relative;background:linear-gradient(transparent,#000),linear-gradient(to right,white,var(--hue))}
+.tonePad i{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0005,inset 0 0 0 1px #0002}
+.toneTools{gap:18px}
+.toneTools button{min-height:44px;font-size:.87rem;flex:none}
+.toneTools input{padding:0;border:0;min-height:40px;background:none;touch-action:pan-y}
+.toneTools input::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(to right,#ed6868,#ecdb55,#56c36d,#49c4c9,#5868e7,#d565da,#ed6868)}
+.toneTools input::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-5px;background:var(--hue);border-radius:50%;box-shadow:0 1px 4px #173f3155;border:3px solid white}
 @media(max-width:735px){
 .expensecols{grid-template-columns:minmax(0,1fr)}
 .calendarcard .calhead{padding:10px 5px}

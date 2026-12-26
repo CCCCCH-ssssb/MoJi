@@ -235,9 +235,13 @@ async function checkV18(){
  await click('habitHit',habit);assert.equal(pct(direct),100);assert.equal(pct(year),50);
  await click('habitHit',habit);assert.equal(pct(year),0);
  await page('expense');await click('billTypes');
+ assert.equal(all('.colorPicker').length,0);
+ const dots=all('.colorDot');dots[1].click();dots[0].click();
+ assert.equal(all('.colorPicker').length,1);
  const name=$('.typeedit input[type=text]'),hue=$('.colorPicker input[type=range]');
  name.value='日常三餐';hue.value='235.7';hue.dispatchEvent(new w.Event('input'));
- const color=$('.colorPicker input[type=color]').value;
+ const color=dots[0].value;
+ $('.toneTools button').click();assert.equal(all('.colorPicker').length,0);
  await save();assert.equal(t.data.typeColors['日常三餐'],color);
  assert.equal(t.data.expenses[0].type,'日常三餐');
  assert.equal($('.coin').style.getPropertyValue('--accent'),color);

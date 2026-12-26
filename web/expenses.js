@@ -4,26 +4,66 @@ function expenseColor(type){
  const i=type?data.types.indexOf(type):data.types.length;
  return colors[i]||hueColor((i*137+37)%360)
 }
-// 连续色相环，固定饱和度和亮度，避免预设色板限制。
-function hueColor(hue){
+// 调色板用色相、饱和度、明度定位，持久化仍使用六位十六进制颜色。
+function hueColor(hue,saturation=.71,value=.67){
  const channel=n=>{
-  const k=(n+hue/30)%12;
-  const value=.43-.24*Math.max(-1,Math.min(k-3,9-k,1));
-  return Math.round(255*value).toString(16).padStart(2,'0')
+  const k=(n+hue/60)%6;
+  const v=value*(1-saturation*Math.max(0,Math.min(k,4-k,1)));
+  return Math.round(255*v).toString(16).padStart(2,'0')
  };
- return '#'+channel(0)+channel(8)+channel(4)
+ return '#'+channel(5)+channel(3)+channel(1)
 }
-function colorPicker(type){
+function colorButton(type){
  const color=expenseColor(type);
- const [r,g,b]=color.slice(1).match(/../g).map(v=>parseInt(v,16));
- const hue=(Math.atan2(Math.sqrt(3)*(g-b),2*r-g-b)*180/Math.PI+360)%360;
- return `<div class="colorPicker"><input type="color" aria-label="${esc(type||'新分类')}颜色" value="${color}"><input type="range" aria-label="连续色相" min="0" max="360" step="any" value="${hue}"></div>`
+ return `<button type="button" class="colorDot" aria-expanded="false" aria-label="调整${esc(type||'新分类')}颜色" style="--dot:${color}" value="${color}"></button>`
 }
+// 同一时间只展开一个面板。颜色只写到当前表单，取消时不会修改已有记录。
 function bindColors(){
- for(const picker of modal.querySelectorAll('.colorPicker')){
-  const [color,slider]=picker.querySelectorAll('input');
-  slider.oninput=()=>{color.value=hueColor(+slider.value)}
- }
+ const editor=$('#editor');
+ const close=()=>{
+  editor.querySelector('.colorDot[aria-expanded=true]')?.setAttribute('aria-expanded','false');
+  editor.querySelector('.colorPicker')?.remove()
+ };
+ editor.querySelectorAll('.colorDot').forEach(button=>{
+  button.onclick=()=>{
+   const open=button.getAttribute('aria-expanded')==='true';
+   close();
+   if(open)return;
+   button.setAttribute('aria-expanded','true');
+   const panel=document.createElement('div');
+   panel.className='colorPicker';
+   panel.innerHTML=`<div class="tonePad" aria-label="拖动调整颜色浓淡"><i></i></div>
+    <div class="toneTools"><input type="range" aria-label="连续色相" min="0" max="360" step="any"><button type="button" class="textbtn">完成</button></div>`;
+   button.closest('.typeedit').append(panel);
+   const area=panel.querySelector('.tonePad'),slider=panel.querySelector('input');
+   const [r,g,b]=button.value.slice(1).match(/../g).map(v=>parseInt(v,16));
+   const max=Math.max(r,g,b),diff=max-Math.min(r,g,b);
+   const sector=max===r?g-b:max===g?b-r+2*diff:r-g+4*diff;
+   let saturation=max?diff/max:0,value=max/255;
+   slider.value=diff?(sector/diff*60+360)%360:0;
+   function paint(){
+    const hue=Number(slider.value);
+    panel.style.setProperty('--hue',hueColor(hue,1,1));
+    area.firstChild.style.left=saturation*100+'%';
+    area.firstChild.style.top=(1-value)*100+'%';
+    button.value=hueColor(hue,saturation,value);
+    button.style.setProperty('--dot',button.value)
+   }
+   function pickTone(e){
+    const rect=area.getBoundingClientRect();
+    saturation=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+    value=1-Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height));
+    paint()
+   }
+   area.onpointerdown=e=>{area.setPointerCapture(e.pointerId);pickTone(e)};
+   area.onpointermove=e=>{if(area.hasPointerCapture(e.pointerId))pickTone(e)};
+   slider.oninput=paint;
+   panel.querySelector('button').onclick=close;
+   paint();
+   panel.scrollIntoView({block:'nearest'})
+  }
+ });
+ editor.addEventListener('focusin',e=>{if(!e.target.closest('.colorDot,.colorPicker'))close()})
 }
 const yuan=n=>'¥'+(n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const total=rows=>rows.reduce((n,e)=>n+e.cents,0);
@@ -45,10 +85,10 @@ function amountToCents(raw){
 }
 function expenseForm(e=null){
  popup(e?'编辑开销':'记一笔',field('金额（元）','amount',e?(e.cents/100).toFixed(2):'','text','required inputmode="decimal" placeholder="0.00" autofocus')+
- select('开销类型','type',[...data.types.map(x=>[x,x]),['','＋ 新建分类']],e?.type||billType||data.types[0])+field('新分类名称','newType','','text','maxlength="24"')+colorPicker('')+
+ select('开销类型','type',[...data.types.map(x=>[x,x]),['','＋ 新建分类']],e?.type||billType||data.types[0])+'<div class="typeedit"><div class="typeRow">'+colorButton('')+'<input type="text" aria-label="新分类名称" name="newType" placeholder="新分类名称" maxlength="24"></div></div>'+
  field('时间','at',e?.at||dateTime(),'datetime-local','required')+field('备注','memo',e?.memo,'text','maxlength="240" placeholder="可选"'),f=>{
  const type=f.type||validateTitle(f.newType),v={id:e?.id||id(),cents:amountToCents(f.amount.trim()),type,at:f.at,memo:f.memo.trim()};
- const color=$('.colorPicker input').value;
+ const color=$('.colorDot').value;
  return change(d=>{
   if(!d.types.includes(type)){
    d.types.push(type);
@@ -60,15 +100,15 @@ function expenseForm(e=null){
  },'保存',e?btn('delBill','删除','','danger',e.id):'');
  const form=$('#editor').elements;
  bindColors();
- form.type.onchange=()=>{$('.colorPicker').hidden=form.newType.parentElement.hidden=!!form.type.value;form.newType.required=!form.type.value};form.type.onchange()
+ form.type.onchange=()=>{form.newType.closest('.typeedit').hidden=!!form.type.value;form.newType.required=!form.type.value};form.type.onchange()
 }
 function typeForm(){
  const names=[...data.types,''];
- const fields=names.map((type,i)=>`<div class="typeedit">
-  <div class="between"><input type="text" aria-label="分类 ${i+1}" placeholder="新增分类" value="${esc(type)}" maxlength="24" ${type?'required':''}>
-  ${!type?'':data.expenses.some(e=>e.type===type)?ic('wallet',19):ib('removeType','close','移除 '+type,String(i))}</div>
-  ${colorPicker(type)}</div>`).join('');
- popup('管理分类','<p class="hint">拖动色带或点色块选色，改名会同步更新历史记录。</p>'+fields,()=>{
+ const fields=names.map((type,i)=>`<div class="typeedit"><div class="typeRow">
+  ${colorButton(type)}<input type="text" aria-label="分类 ${i+1}" placeholder="新增分类" value="${esc(type)}" maxlength="24" ${type?'required':''}>
+  ${type&&!data.expenses.some(e=>e.type===type)?ib('removeType','close','移除 '+type,String(i)):''}
+ </div></div>`).join('');
+ popup('管理分类','<div class="typeList"><p class="hint">点色块调色，点名称修改</p>'+fields+'</div>',()=>{
   const mapping=new Map(),colorsByName=new Map();
   modal.querySelectorAll('.typeedit').forEach((row,i)=>{
    if(row.hidden)return;
@@ -76,7 +116,7 @@ function typeForm(){
    if(!name&&!names[i])return;
    if(!name||colorsByName.has(name))throw Error('分类名称不能为空或重复');
    mapping.set(names[i],name);
-   colorsByName.set(name,row.querySelector('[type=color]').value)
+   colorsByName.set(name,row.querySelector('.colorDot').value)
   });
   if(!mapping.size)throw Error('至少保留一种分类');
   return change(d=>{
