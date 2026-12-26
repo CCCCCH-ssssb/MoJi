@@ -47,7 +47,7 @@ function validTask(t,d,unique,date,moment){
  const failed=t.failedAt===''&&t.reason===''||!t.done&&moment(t.failedAt)&&typeof t.reason==='string'&&t.reason.trim();
  const goal=!t.goal||d.goals.some(g=>g.id===t.goal&&!aggregates(g)&&inPeriod(t.date,g.period));
  return unique(t.id)&&[t.title,t.time,t.tag,t.memo,t.goal,t.series].every(v=>typeof v==='string')&&t.title.trim()&&
-  completed&&failed&&goal&&(t.rank===undefined||Number.isSafeInteger(t.rank))&&date(t.date)&&(!t.time||/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))&&
+  completed&&failed&&goal&&(t.rule===undefined||validRepeat(t.rule,date))&&(t.rank===undefined||Number.isSafeInteger(t.rank))&&date(t.date)&&(!t.time||/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))&&
   channelOK(t.channel)&&d.categories.some(c=>c.name===t.tag)&&
   Array.isArray(t.labels)&&t.labels.every(x=>typeof x==='string'&&x.trim()&&x.length<=24)&&
   Number.isInteger(t.duration)&&t.duration>=0&&t.duration<=1440&&(!t.duration||t.time)&&
@@ -131,9 +131,7 @@ function subEditor(){
 function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.parent:null){
  const date=t?.date||slot?.date||parent?.date||(page==='board'?today():selected);
  const existing=(t?.subs||[]).map(s=>btn('editChild',esc(s.title),'branch','existingChild',s.id)).join('');
- const recurrence=t?(t.series?'<p class="hint">这是重复任务，仅编辑本次。删除时可以选择后续安排。</p>':''):
- select('重复','repeat',[['once','不重复'],['daily','每天'],['interval','每隔 X 天'],['weekday','每个工作日（周一至周五）'],['weekly','每周同一天'],['custom','指定星期'],['monthly','每月同一日（月末自动调整）']],'once')+
- '<div id="repeatbox" hidden><div id="intervalBox" hidden><label>间隔天数<input type="number" name="gap" value="1" min="0" max="365" step="1" inputmode="numeric" disabled></label><p class="hint" id="gapHint"></p></div><div id="days" hidden>'+[...zhDays].map((d,i)=>'<label class="daypick"><input type="checkbox" name="days" value="'+i+'"><span>'+d+'</span></label>').join('')+'</div>'+field('重复至（含当天，最多一年）','end',offset(date,27),'date')+'<p class="hint">每次都有独立的子任务、截止时间和提醒。跨出目标周期后不关联原目标。</p></div>';
+ const schedule=taskSchedule(t,parent?parent.subs:data.tasks);
  popup((t?'编辑':'添加')+(parent?'子任务':'任务'),
  (parent?'<p class="hint">隶属于 '+esc(parent.title)+' · 仅主任务参与统计</p>':'')+
  `<label>任务名称<textarea name="title" class="taskTitle" rows="2" required maxlength="120" placeholder="想做什么？" autofocus>${esc(t?.title)}</textarea></label>`+
@@ -144,7 +142,7 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
  '<div class="durationfields">'+field('时长（分钟）','duration',t?.duration||slot?.duration||'','number','placeholder="可选" min="0" max="1440" step="1" inputmode="numeric"') +
  '<div class="durationbar">'+[15,30,60,90,120].map(n=>btn('duration',n+' 分钟','','',n)).join('')+'</div></div>'+field('截止时间（可选）','due',t?.due,'datetime-local')+
  '<div class="subfields"><span class="label">子任务</span>'+existing+'<div id="subeditor"></div>'+btn('insertSub','添加子任务','plus','subadd')+'</div>'+
- recurrence+'<div class="pair">'+select('系统提醒','remind',[['','不提醒'],['start','按开始时间'],['due','按截止时间']],t?.remind||'')+select('提醒时间','lead',[['0','准时'],['10','提前 10 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['1440','提前 1 天']],String(t?.lead??10))+'</div>'+channelSelect(t?.channel)+'<p class="hint" id="mailhint"></p>'+
+ scheduleFields(schedule,date)+'<div class="pair">'+select('系统提醒','remind',[['','不提醒'],['start','按开始时间'],['due','按截止时间']],t?.remind||'')+select('提醒时间','lead',[['0','准时'],['10','提前 10 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['1440','提前 1 天']],String(t?.lead??10))+'</div>'+channelSelect(t?.channel)+'<p class="hint" id="mailhint"></p>'+
  select('任务分类','tag',data.categories.map(c=>[c.name,c.name]),t?.tag||parent?.tag||mainTag())+
  field('标签','labels',t?.labels.join(' ')||'','text','placeholder="多个标签用空格分隔"')+
  select('关联目标','goal',taskGoalOptions(date),t?.goal||link)+'<p class="hint" id="goalhint"></p>'+area('备注','memo',t?.memo||'','可选'),async(f,fd)=>{
@@ -164,30 +162,19 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
  for(const input of modal.querySelectorAll('.subedit textarea')){
   subs.push(normalizeTask({id:id(),title:validateTitle(input.value),done:false},v))
  }
- const rows=[],series=f.repeat!=='once'&&!t?id():'',days=fd.getAll('days').map(Number);
- if(!series)rows.push({...v,id:t?.id||id(),series:t?.series||''});
- else{
-  if(!f.end||f.end<f.date||f.end>offset(f.date,365))throw Error('请设置一年以内的结束日期');
-  const g=data.goals.find(g=>g.id===f.goal);
-  for(let d=f.date,i=0;d<=f.end;d=offset(d,1),i++){
-   if((f.repeat==='interval'&&i%(Number(f.gap)+1)!==0)||(f.repeat==='weekly'&&weekday(d)!==weekday(f.date))||(f.repeat==='weekday'&&weekday(d)>4)||(f.repeat==='custom'&&!days.includes(weekday(d)))||(f.repeat==='monthly'&&+d.slice(-2)!==Math.min(+f.date.slice(-2),+monthEnd(mon(d)).slice(-2))))continue;
-   const due=f.due?offset(f.due.slice(0,10),i)+f.due.slice(10):'';
-   rows.push({...v,date:d,due,goal:g&&inPeriod(d,g.period)?g.id:'',id:id(),series,subs:subs.map(s=>({...s,date:d,id:id(),done:false,finished:''}))});
-  }
-  if(!rows.length)throw Error('所选范围内没有安排，请检查星期和日期');
- }
+ const plan=planSchedule(t,v,f,fd.getAll('days').map(Number),schedule);
+ const focus=plan.rows.find(x=>x.id===t?.id)||plan.rows[0]||t;
+ if(plan.remove.length&&!confirm('这次调整会移除 '+plan.remove.length+' 个待办任务及其子任务。确认保存？'))return;
  await change(d=>{
-  const items=parent?taskBy(parent.id,d).subs:d.tasks;
-  if(t)items[items.findIndex(y=>y.id===t.id)]=rows[0];
-  else items.push(...rows)
- },t?'任务已更新':rows.length+' 项任务已添加',()=>{
+  applySchedule(parent?taskBy(parent.id,d).subs:d.tasks,plan)
+ },t?'任务已更新':plan.rows.length+' 项任务已添加',()=>{
   if(parent){folded.delete(parent.id);return}
   if(page==='board'){
-   focusSlot=rows[0];
+   focusSlot=focus;
    if(!t||t.failedAt&&!failed||t.done&&!done)filter='todo';
    if(filter!=='todo'){if(failed)filter='failed';else if(done)filter='done'}
-   if(!t&&!series&&v.date>offset(today(),6))laterOpen=true;
-  }else if(page==='day'){pick(rows[0].date);page='day';scrollToTime=rows[0].time}
+   if(!focus.series&&focus.date>offset(today(),6))laterOpen=true;
+  }else if(page==='day'){pick(focus.date);page='day';scrollToTime=focus.time}
  });
  if(f.channel==='ring'&&f.remind&&native&&!Rixu.exact())toast('已保存。请在用户中心 → 系统提醒允许精确定时');
  },t?'保存':'添加任务',t?btn('delTask','删除','','danger',t.id)+(page==='board'?btn('locate','看日历','','textbtn',t.id):''):'');
@@ -218,13 +205,8 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
   form.channel.parentElement.hidden=!form.remind.value||form.state?.value&&form.state.value!=='todo';
   $('#mailhint').textContent=form.channel.parentElement.hidden?'':channelHint(form.channel.value)
  };form.remind.onchange();
- form.date.onchange=()=>{if(!form.date.value)return;const s=form.date.value,old=form.goal.value;form.goal.innerHTML=taskGoalOptions(s).map(([k,l])=>'<option value="'+k+'" '+(k===old?'selected':'')+'>'+esc(l)+'</option>').join('');if(!t)form.end.value=offset(s,27);hint()};
- if(!t){
-  const preview=()=>{const g=Number(form.gap.value);$('#gapHint').textContent=!form.date.value||!form.gap.value||!form.gap.validity.valid?'请输入 0～365 的整数':(g===0?'每天':'每隔 '+g+' 天')+' · '+[0,1,2].map(i=>offset(form.date.value,i*(g+1))).filter(d=>!form.end.value||d<=form.end.value).map(dateName).join('、')};
-  form.gap.oninput=preview;form.date.addEventListener('change',preview);form.end.onchange=preview;
-  form.repeat.onchange=()=>{
-   const interval=form.repeat.value==='interval';
-   $('#intervalBox').hidden=form.gap.disabled=!interval;form.gap.required=interval;preview();$('#repeatbox').hidden=form.repeat.value==='once';$('#days').hidden=form.repeat.value!=='custom';form.end.required=form.repeat.value!=='once'};}
+ form.date.onchange=()=>{if(!form.date.value)return;const s=form.date.value,old=form.goal.value;form.goal.innerHTML=taskGoalOptions(s).map(([k,l])=>'<option value="'+k+'" '+(k===old?'selected':'')+'>'+esc(l)+'</option>').join('');hint()};
+ bindSchedule(editor,t,schedule);
  $('#subeditor').onclick=e=>{const b=e.target.closest('[data-act=removeSub]');if(b){e.stopPropagation();b.closest('.subedit').remove()}};
 }
 function subAdd(k){

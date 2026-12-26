@@ -1,5 +1,5 @@
 const fs=require('node:fs'), vm=require('node:vm'),path=require('node:path');
-const files=['device','tasks','app','goals','calendar','expenses','insights','skills','assistant','notebooks','rest','habit-detail','habits'];
+const files=['device','recurrence','tasks','app','goals','calendar','expenses','insights','skills','assistant','notebooks','rest','habit-detail','habits'];
 const src=files.map(name=>fs.readFileSync(path.join(__dirname,'../web/'+name+'.js'),'utf8')).join('\n');
 vm.runInNewContext(src+`
 const original={name:'CH',goals:[],notes:{'2026-12':'年末'},tasks:[

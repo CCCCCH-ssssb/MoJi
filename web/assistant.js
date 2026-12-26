@@ -22,7 +22,7 @@ function configure(){
   $('#forgetBox').hidden=!v.ready;$('#secretHint').textContent=v.ready?'已加密保存。留空沿用当前密钥。':'请使用对应服务商的 API 密钥。'
  };f.provider.onchange()
 }
-function contextFor(categories,from,to){
+function contextFor(categories,from,to,taskName=''){
  if(!categories.length)return {payload:{},allowed:new Set()};
  if(!from||!to||from>to)throw Error('请核对所选日期范围');
  const range=v=>v.slice(0,10)>=from&&v.slice(0,10)<=to;
@@ -35,11 +35,33 @@ function contextFor(categories,from,to){
    payload.notes=Object.fromEntries(Object.entries(data.notes).filter(([p])=>p.length===10?range(p):isQuarter(p)?quarterOf(from)<=p&&p<=quarterOf(to):from.slice(0,p.length)<=p&&p<=to.slice(0,p.length)));
    continue
   }
-  const rows=data[k].filter(x=>k==='goals'?periodBounds(x.period)[0]<=to&&periodBounds(x.period)[1]>=from:k==='tasks'?range(x.date)||x.due&&range(x.due):range(x.at));
-  for(const r of rows)allowed.add(r.id);
-  if(k==='tasks')payload.taskCategories=data.categories.map(c=>c.name);
+  let rows=data[k].filter(x=>k==='goals'?periodBounds(x.period)[0]<=to&&periodBounds(x.period)[1]>=from:k==='tasks'?range(x.date)||x.due&&range(x.due):range(x.at));
+  if(k==='tasks'){
+   // 先取日期范围，再按名称筛选。保留组内不同标题，避免只拿到部分周期。
+   if(taskName){
+    const matches=rows.filter(t=>[...taskTree([t])].some(({task})=>task.title.includes(taskName)));
+    const series=new Set(matches.map(t=>t.series).filter(Boolean));
+    rows=rows.filter(t=>matches.includes(t)||series.has(t.series))
+   }
+   for(const {task} of taskTree(rows))allowed.add(task.id);
+   payload.taskCategories=data.categories.map(c=>c.name)
+  }else for(const r of rows)allowed.add(r.id);
   if(k==='expenses')payload.expenseCategories=data.types;
   payload[k]=rows.map(r=>k==='goals'?{...r,progress:progress(r)}:r)
+ }
+ // 全年每日重复时，同组相同字段只发一次，仍保留每次的编号和日期用于精确编辑。
+ if(taskName&&payload.tasks&&JSON.stringify(payload).length>42000){
+  const templates=new Map(),compact=[];
+  for(const task of payload.tasks){
+   if(!task.series){compact.push(task);continue}
+   const {id,date,...fields}=task,key=JSON.stringify(fields);
+   if(!templates.has(key)){
+    const template={...fields,occurrences:[]};
+    templates.set(key,template);compact.push(template)
+   }
+   templates.get(key).occurrences.push({id,date})
+  }
+  if(JSON.stringify(compact).length<JSON.stringify(payload.tasks).length)payload.tasks=compact
  }
  if(JSON.stringify(payload).length>42000){
   // Summaries intentionally contain no IDs: summary-only requests cannot edit existing rows.
@@ -48,7 +70,8 @@ function contextFor(categories,from,to){
   for(const key of ['expenses','tasks','health','goals']){
    if(!payload[key])continue;
    const groups=new Map();
-   for(const row of payload[key]){
+   const rows=payload[key].flatMap(r=>r.occurrences?r.occurrences.map(x=>({...r,...x})):[r]);
+   for(const row of rows){
     const bucket=JSON.stringify([(row.at||row.date||row.period).slice(0,7),row.type||row.tag||row.kind||'目标']);
     if(!groups.has(bucket))groups.set(bucket,{period:JSON.parse(bucket)[0],group:JSON.parse(bucket)[1],count:0});
     const r=groups.get(bucket);r.count++;
@@ -76,17 +99,19 @@ function showAgent(initial='',mode='',detailEnd='',days=healthRange){
  <details id="contextPanel" ${mode==='insight'?'open':''}><summary>附带记录 <span id="amountSent">默认不发送历史</span></summary>
  <div class="ctxChecks">${[['tasks','任务'],['expenses','开销'],['health','健康与睡眠'],['goals','目标'],['notes','手记'],['pages','普通笔记'],['habits','习惯']].map(([k,n])=>`<label><input type="checkbox" name="ctx" value="${k}" ${mode==='insight'&&k==='health'?'checked':''}>${n}</label>`).join('')}</div>
  <div class="pair">${field('从','from',from,'date')}${field('到','to',end,'date')}</div>
- <p class="hint">分析或修改已有记录时，请勾选相关数据。任务含子任务、备注和分类，目标含所选期间的上级年度目标。加密笔记始终排除。</p><details><summary>查看将发送的记录</summary><pre id="ctxPreview"></pre></details></details>
+ <label id="taskMatch" hidden>筛选任务名称（可选）<input name="matchTitle" type="text" maxlength="120" placeholder="含同组任务，请选足日期范围"></label>
+ <p class="hint">修改周期时，日期需覆盖要改的待办。任务含子任务、备注和分类，目标含所选期间的上级年度目标。加密笔记始终排除。</p><details><summary>查看将发送的记录</summary><pre id="ctxPreview"></pre></details></details>
  <p class="hint">${ready?'发送到 '+provider+'：输入、选中的照片与勾选记录。AI 估值仅供参考，写入前需确认。':'请先在用户中心配置 API Key。'}</p>
  <div id="agentStatus" aria-live="polite"></div><div id="changes"></div>`,(_,fd)=>askAgent(fd),ready?'发送':'去配置','','agentPage');
  agentSession={id:id(),provider,ready,photo:'',busy:false,mode,end};
- const form=$('#editor'),ctx=()=>contextFor(new FormData(form).getAll('ctx'),form.elements.from.value,form.elements.to.value);
+ const form=$('#editor'),ctx=()=>contextFor(new FormData(form).getAll('ctx'),form.elements.from.value,form.elements.to.value,form.elements.matchTitle.value.trim());
  const update=()=>{
+  $('#taskMatch').hidden=!form.querySelector('[value=tasks]:checked');
   try{const c=ctx();$('#ctxPreview').textContent=JSON.stringify(c.payload,null,2);
    $('#amountSent').textContent=c.payload.summaryOnly?'仅发送分类月汇总':c.payload.from?(c.allowed.size+(c.payload.sleep?.length||0)+Object.keys(c.payload.notes||{}).length)+' 条':'不发送历史'
   }catch(e){$('#amountSent').textContent='请调整范围';$('#ctxPreview').textContent=e.message}
  };
- form.onchange=update;update();drawPrompts();
+ form.onchange=form.elements.matchTitle.oninput=update;update();drawPrompts();
  if(ready&&mode==='meal')handlers.attach()
 }
 function askAgent(fd){
@@ -95,7 +120,7 @@ function askAgent(fd){
  if(!s.ready)return configure();
  const text=fd.get('ask').trim();
  if(!s.photo&&!text)throw Error('请先输入文字或选择照片');
- const c=contextFor(fd.getAll('ctx'),fd.get('from'),fd.get('to'));
+ const c=contextFor(fd.getAll('ctx'),fd.get('from'),fd.get('to'),fd.get('matchTitle').trim());
  s.allowed=c.allowed;s.summaryOnly=!!c.payload.summaryOnly;s.snapshot=JSON.stringify(data);s.busy=true;s.stage=null;
  const context={request:text||'请识别餐食并估算热量，生成一条饮食记录',records:c.payload};
  if(s.mode)context.selectedDay=s.end;
@@ -162,7 +187,11 @@ function installAI(){
 }
 
 function promptList(){
- return data.promptTags??Object.values(skills).map(({label,example})=>({label,example}))
+ // 原睡眠指令继续兼容，默认入口归入记录健康。保留用户自己编排的标签。
+ if(data.promptTags)return data.promptTags;
+ const list=Object.values(skills).filter(s=>s.example).map(({label,example})=>({label,example}));
+ list.splice(1,0,{label:'周期任务',example:'把阅读任务从本次起改为每周一、三、五，原结束日期不变'});
+ return list
 }
 let chipObserver;
 function drawPrompts(){

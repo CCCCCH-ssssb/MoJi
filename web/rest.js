@@ -61,23 +61,27 @@ function trendBody(){
 }
 paths.calendarPlus='M4 5H20V13M12 20H4V5M4 10H20M8 3V7M16 3V7M14 18H22M18 14V22';
 function showSleep(){fullPage('睡眠趋势','<div id="restChart">'+trendBody()+'</div>',null,null,null,'denseDetail sleepPage')}
+// 睡眠按起床日归档，原记录与新增入口共用同一套校验和覆盖规则。
+function sleepFields(day,row){
+ return field('入睡','start',row?.start||offset(day,-1)+'T23:30','datetime-local','required')+
+  field('醒来','end',row?.end||day+'T07:30','datetime-local','required')+
+  '<p class="hint">'+(row?'正在编辑'+when(day)+'的睡眠。':'')+'按起床日期记录，每天一条。手动校正后不会被估算覆盖。</p>'
+}
+function saveSleep(day,f){
+ const minutes=restDuration(f.start,f.end),date=f.end.slice(0,10);
+ if(!(minutes>0&&minutes<=1440))throw Error('请检查起止时间，最长 24 小时');
+ if(date!==day&&data.sleep.some(s=>s.date===date))throw Error('该起床日已有记录，请切换日期编辑');
+ return change(d=>{
+  d.sleep=d.sleep.filter(s=>s.date!==day);
+  d.sleep.push({date,start:f.start,end:f.end,minutes,auto:false})
+ },'睡眠已保存')
+}
 paths.moon='M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z';
 Object.assign(handlers,{
  sleepSettings:()=>popup('睡眠估算','<div id="restOptions">'+restOptions()+'</div>'),
  restOn:()=>{Rixu.restEnable(true);modal.close();refreshSleep();render()},
  restOff:()=>{Rixu.restEnable(false);modal.close();render()},
  sleepTrend:()=>openTrend('sleep',healthDay),
- sleepEdit:key=>{
-  const day=key||healthDay;
-  const row=data.sleep.find(s=>s.date===day);
-  popup('记录睡眠 · '+when(day),field('入睡','start',row?.start||offset(day,-1)+'T23:30','datetime-local','required')+
-  field('醒来','end',row?.end||day+'T07:30','datetime-local','required')+'<p class="hint">按起床日期记录，每天一条。手动校正后不会被估算覆盖。</p>',f=>{
-   const minutes=restDuration(f.start,f.end);
-   if(!(minutes>0&&minutes<=1440))throw Error('请检查起止时间，最长 24 小时');
-   const date=f.end.slice(0,10);
-   if(date!==day&&data.sleep.some(s=>s.date===date))throw Error('该起床日已有记录，请切换日期编辑');
-   return change(d=>{d.sleep=d.sleep.filter(s=>s.date!==day);d.sleep.push({date,start:f.start,end:f.end,minutes,auto:false})},'睡眠已保存')
-  },'保存',row?btn('delSleep','删除','','danger',day):'')
- },
+ sleepEdit:key=>healthForm(null,'sleep',key||healthDay),
  delSleep:key=>popup('删除睡眠','<p>删除 '+when(key)+' 的睡眠记录？自动估算开启时可能重新生成。</p>',()=>change(d=>d.sleep=d.sleep.filter(s=>s.date!==key),'已删除'),'确认删除')
 })

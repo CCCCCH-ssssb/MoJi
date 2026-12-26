@@ -106,9 +106,9 @@ main{padding:0 3.4vw 44px;width:100%;max-width:1440px;margin:0 auto;min-width:0}
 .goals{padding:18px 23px 15px}
 .goalrow{display:flex;align-items:center;gap:14px;padding:17px 0 15px}
 .goalrow+.goalrow{border-top:1px solid #eef1ef}
-.goalbody .between strong{display:flex;align-items:center;gap:9px;font-size:.95rem;overflow-wrap:anywhere}
+.goalbody .between strong{display:flex;min-width:0;align-items:center;gap:9px;font-size:.95rem;overflow-wrap:anywhere}
 .goalbody .between i{display:inline-block;background:var(--accent);height:8px!important;width:8px!important;flex-shrink:0}
-.goalbody b{font-size:.9rem;color:var(--accent);font-variant-numeric:tabular-nums}
+.goalbody b{flex:none;white-space:nowrap;overflow-wrap:normal;font-size:.9rem;color:var(--accent);font-variant-numeric:tabular-nums}
 .goalbody .meter{margin:12px 0 7px}
 .allgoals{border-top:1px solid var(--line);width:100%;padding:15px 0 2px;font-size:.88rem}
 .note{padding-top:18px}
@@ -749,3 +749,7 @@ header.centerHead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0
 #tagManager footer{padding:12px 0;box-shadow:0 18px #fff}
 #tagManager footer button:only-child{width:100%}
 
+
+.repeatFields,#repeatbox{display:grid;gap:12px;min-width:0}
+.repeatFields #days{margin:0;gap:3px}
+.repeatFields .daypick span{width:min(32px,9vw);height:min(32px,9vw)}

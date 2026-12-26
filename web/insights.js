@@ -53,17 +53,54 @@ Object.assign(handlers,{
  energyDetail:kind=>openTrend('energy',healthDay,healthRange,kind||''),
  energyAI:()=>showAgent('分析这段时间的'+(trend.ref==='food'?'饮食':trend.ref==='exercise'?'运动':'饮食、运动和睡眠')+'趋势。','insight',trend.end,trend.days)
 });
-function healthForm(h,kind='food',day=healthDay,sport='auto'){
- popup(h?'编辑健康记录':'记录健康',select('类型','kind',[['food','饮食'],['exercise','运动']],h?.kind||kind)+select('运动类别','sport',[['auto','按名称识别'],['aerobic','有氧'],['strength','力量 / 无氧'],['swim','游泳'],['other','其他']],h?.sport||(sport==='exercise'?'auto':sport))+
+// 新增时可以切换三种记录。编辑已有饮食或运动时只允许在同类数据之间转换。
+function healthForm(h,kind='exercise',day=healthDay,sport='auto'){
+ day=day||today();
+ const sleep=data.sleep.find(s=>s.date===day);
+ const types=[['exercise','运动'],['food','饮食'],['sleep','睡眠']];
+ const tabs=h?select('类型','kind',types.slice(0,2),h.kind):
+  '<div class="healthTabs" role="radiogroup" aria-label="记录类型">'+types.map(([value,name])=>
+   `<label><input type="radio" name="kind" value="${value}" ${value===kind?'checked':''}><span>${name}</span></label>`
+  ).join('')+'</div>';
+ const remove=h?btn('healthDelete','删除','','danger',h.id):sleep?btn('delSleep','删除','','danger',day):'';
+ popup(h?'编辑健康记录':'记录健康',tabs+
+ '<fieldset id="activityFields">'+select('运动类别','sport',[['auto','按名称识别'],['aerobic','有氧'],['strength','力量 / 无氧'],['swim','游泳'],['other','其他']],h?.sport||(sport==='exercise'?'auto':sport))+
  field('内容','title',h?.title??({swim:'游泳',strength:'力量训练',aerobic:'有氧运动'})[sport],'text','required maxlength="120" placeholder="例如：鸡肉饭、爬坡"')+
  '<div class="pair">'+field('热量（千卡）','energy',h?.kcal??'','number','min="0" max="50000" required step="0.1" inputmode="decimal"')+
  field('运动时长（分钟）','minutes',h?.minutes||'','number','min="0" max="1440" step="1"')+'</div>'+
  field('时间','at',h?.at||(day||today())+'T'+dateTime().slice(-5),'datetime-local','required')+
- '<label class="switch">估算值<input type="checkbox" name="estimated" '+(h?.estimated?'checked':'')+'></label>'+area('备注','memo',h?.memo||'','份量、强度等'),f=>{
+ '<label class="switch">估算值<input type="checkbox" name="estimated" '+(h?.estimated?'checked':'')+'></label>'+area('备注','memo',h?.memo||'','份量、强度等')+'</fieldset>'+
+ (h?'':'<fieldset id="sleepFields">'+sleepFields(day,sleep)+'</fieldset>'),f=>{
+ if(f.kind==='sleep')return saveSleep(day,f);
  const item={id:h?.id||id(),kind:f.kind,unknownEnergy:!f.energy,sport:f.kind==='exercise'?f.sport:'',title:validateTitle(f.title),kcal:+f.energy,at:f.at,minutes:f.kind==='food'?0:+f.minutes,estimated:!!f.estimated,memo:f.memo};
  return change(d=>{if(h)Object.assign(d.health.find(r=>r.id===h.id),item);else d.health.push(item)},'健康记录已保存',()=>{if(!h&&day===healthDay)healthDay=item.at.slice(0,10)})
- },'保存',h?btn('healthDelete','删除','','danger',h.id):'');
- const form=$('#editor').elements;form.kind.onchange=()=>{const food=form.kind.value==='food';form.sport.parentElement.hidden=form.minutes.parentElement.hidden=food;form.energy.required=food;form.energy.placeholder=food?'':'未知可留空'};form.kind.onchange()
+ },'保存',remove);
+ const form=$('#editor').elements,activity=$('#activityFields'),night=$('#sleepFields');
+ const drafts={},fields=['title','energy','memo','at'];
+ let current=h?.kind||kind;
+ // 切换时保留各自草稿。停用隐藏的字段，避免无关必填项拦截提交。
+ function switchKind(){
+  const next=form.kind.value,food=next==='food',asleep=next==='sleep';
+  if(!h&&current!==next&&current!=='sleep'){
+   drafts[current]=Object.fromEntries(fields.map(k=>[k,form[k].value]));
+   drafts[current].estimated=form.estimated.checked
+  }
+  if(!h&&current!==next&&!asleep){
+   for(const k of fields)form[k].value=drafts[next]?.[k]??(k==='at'?day+'T'+dateTime().slice(-5):'');
+   form.estimated.checked=!!drafts[next]?.estimated
+  }
+  current=next;
+  activity.hidden=activity.disabled=asleep;
+  if(night)night.hidden=night.disabled=!asleep;
+  if(!h&&sleep)$('[data-act=delSleep]').hidden=!asleep;
+  form.sport.parentElement.hidden=form.minutes.parentElement.hidden=form.minutes.disabled=food;
+  form.energy.required=food;
+  form.energy.placeholder=food?'':'未知可留空';
+  form.title.placeholder=food?'例如：鸡肉饭':'例如：爬坡、游泳';
+  form.energy.closest('.pair').classList.toggle('foodOnly',food)
+ }
+ $('#editor').onchange=e=>{if(e.target.name==='kind')switchKind()};
+ switchKind()
 }
 Object.assign(handlers,{
  reviewNow:k=>openAlert('review:'+k),

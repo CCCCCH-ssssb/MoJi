@@ -124,7 +124,7 @@ function habitForm(h){
  e.source.onchange=()=>{e.feed.value='manual';show()};e.bed.onchange=e.feed.onchange=e.rule.onchange=show;show()
 }
 function habitNew(){
- popup('添加记录',btn('addHabit','新建习惯','check','addline')+btn('addExercise','记录运动','heart','addline')+btn('addFood','记录饮食','leaf','addline')+btn('sleepEdit','记录睡眠','moon','addline',healthDay))
+ popup('添加记录',btn('addHabit','新建习惯','check','addline')+btn('addHealth','记录健康','heart','addline'))
 }
 function fmtValue(h,v){return v===null?'未记录':h.source==='sleep'?dayTime(v):h.source==='clock'?hm(v):v+' '+esc(h.unit)}
 function habitTarget(h){
@@ -192,7 +192,7 @@ function habitHit(key,old){
 }
 Object.assign(handlers,{
  addHabit:()=>habitForm(),editHabit:k=>habitForm(habitBy(k)),habitDetail,habitHit,
- addFood:()=>healthForm(),addExercise:()=>healthForm(null,'exercise'),
+ addHealth:()=>healthForm(),
  logEdit:id=>{const r=data.logs.find(r=>r.id===id);habitHit(r.habit+':'+r.date,r)},
  delLog:id=>popup('删除打卡','确认删除这一条记录？',()=>change(d=>d.logs=d.logs.filter(r=>r.id!==id),'已删除'),'确认删除'),
  habitAll:()=>popup('全部习惯',data.habits.map(h=>btn('habitDetail','<span>'+esc(h.title)+'<small>'+h.start+' 起'+(h.end?' · 至 '+h.end:'')+'</small></span><b>'+(h.pauses.some(p=>!p.to)?'已暂停':today()<h.start?'待开始':h.end&&today()>h.end?'已结束':cycles[h.cycle])+'</b>','','habitReview',h.id)).join('')+btn('addHabit','新建习惯','plus','addline')),

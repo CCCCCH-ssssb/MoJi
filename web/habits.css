@@ -143,3 +143,13 @@ main .goalrow{padding-block:12px}
 .habitPage .heatTitle{margin:3px 0 0}
 .habitPage .fields{gap:12px}
 
+
+/* 健康记录共用一组切换按钮，保持与习惯页相同的松绿色。 */
+.healthTabs{display:flex;padding:4px;border-radius:13px;background:var(--bg)}
+.healthTabs label{position:relative;flex:1;cursor:pointer}
+.healthTabs input{position:absolute;inset:0;opacity:0;min-height:0;height:100%;cursor:pointer}
+.healthTabs span{text-align:center;padding:9px 0;color:var(--sub);border-radius:10px;transition:background .16s,color .16s}
+.healthTabs input:checked+span{background:white;color:var(--pine);font-weight:600;box-shadow:0 1px 4px #183d3020}
+.healthTabs input:focus-visible+span{outline:2px solid var(--pine)}
+#activityFields,#sleepFields{margin:0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.pair.foodOnly{grid-template-columns:minmax(0,1fr)}

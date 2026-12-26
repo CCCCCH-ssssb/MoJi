@@ -36,11 +36,20 @@ const check=async()=>{
  await page('expense');await click('new','','.bottom ');fill('amount','25.01');await save();
  await click('plot');assert.ok($('#plot').textContent.includes('25.01'));await click('trendPreset','7');assert.equal(all('.bar').length,7);
  await click('trendFocus','','#plot ');await click('resetPlot');await click('trendPreset','365');assert.equal(all('.bar').length,12);await click('close');
- await page('health');await click('new','','.bottom ');await click('addFood');fill('title','晚餐');fill('energy','530');await save();
+ await page('health');await click('new','','.bottom ');await click('addHealth');
+ const healthTab=k=>$('.healthTabs input[value="'+k+'"]').click();
+ assert.equal(form().kind.value,'exercise');fill('title','游泳');fill('minutes','60');
+ healthTab('food');assert.equal(form().title.value,'');fill('title','晚餐');fill('energy','530');
+ healthTab('sleep');assert.ok($('#activityFields').disabled);fill('start','2027-01-01T22:00');
+ healthTab('exercise');assert.equal(form().title.value,'游泳');assert.equal(form().minutes.value,'60');
+ healthTab('food');assert.equal(form().title.value,'晚餐');await save();
+ assert.equal(t.data.health[0].kind,'food');assert.equal(t.data.sleep.length,0);
  assert.ok($('.wellHero').textContent.includes('530'));assert.ok(t.data.health[0].id);
  await click('healthInsight');assert.ok(form().ctx[2].checked);await submit();assert.equal(JSON.parse(query[3]).records.health.length,1);
  t.agentReply(query[0],'answer','{"answer":"分析完成","actions":[]}');assert.equal($('#agentStatus').textContent,'分析完成');await click('close');
- await click('healthStep','-1');await click('sleepEdit');await save();
+ await click('healthStep','-1');await click('new','','.bottom ');await click('addHealth');
+ healthTab('food');healthTab('sleep');await save();assert.equal(t.data.health.length,1);
+ await click('sleepEdit');assert.equal(form().kind.value,'sleep');await click('close');
  const previous=t.data.sleep[0].date;
  await click('healthStep','1');
  assert.equal($('.sleepValue').dataset.id,previous);
@@ -79,6 +88,23 @@ const check=async()=>{
  form().ask.value='记录';const before=saveCount;await submit();assert.deepEqual(JSON.parse(query[3]).records,{});
  t.agentReply(query[0],'answer',JSON.stringify({answer:'预览',actions:[{skill:'health',kind:'exercise',kcal:201,title:'跑步',minutes:26},{skill:'expense',amount:9.2,type:'交通'},{skill:'goal',period:'2027',mode:'number',target:12,title:'读书',unit:'本'},{skill:'task',title:'学习',date:'2027-01-04',gap:0,end:'2027-01-07'},{skill:'note',period:'2027-01-01',text:'记录'}]}));
  assert.equal(saveCount,before);await click('applyAgent');assert.equal(t.data.health.length,2);assert.equal(t.data.tasks.length,8);assert.equal(t.data.expenses[1].cents,920);
+ // 助手与表单共用周期规则，改动先预览，不能越过用户附带的记录。
+ const seriesContext=t.contextFor(['tasks'],'2027-01-01','2027-01-07','间隔练习');
+ assert.equal(seriesContext.allowed.size,4);
+ const revise={skill:'task',id:t.data.tasks[2].id,repeat:'daily',range:'future',end:'2027-01-08'};
+ const plan=t.stageActions([revise],seriesContext.allowed);
+ assert.equal(plan.d.tasks.length,10);assert.equal(t.data.tasks.length,8);
+ assert.ok(plan.d.tasks[0].done&&plan.d.tasks[1].failedAt);
+ assert.match(plan.preview[0].detail,/本次及以后/);
+ assert.throws(()=>t.stageActions([{...revise,range:'one'}],seriesContext.allowed),/修改重复规则/);
+ assert.throws(()=>t.stageActions([revise],new Set([revise.id])),/日期未涵盖/);
+ const stop=t.stageActions([{skill:'task',id:revise.id,range:'all',repeat:'once'}],seriesContext.allowed);
+ assert.equal(stop.preview[0].remove,true);assert.equal(stop.d.tasks.length,7);
+ const mixed=t.stageActions([{skill:'health',kind:'sleep',start:'2031-04-01T23:00',end:'2031-04-02T07:00'},
+  {skill:'health',kind:'exercise',title:'健身',sport:'strength',minutes:40},
+  {skill:'health',kind:'food',title:'早点',kcal:340}],new Set());
+ assert.equal(mixed.d.sleep.at(-1).minutes,480);assert.equal(mixed.d.health.at(-2).sport,'strength');
+ assert.equal(mixed.d.health.at(-1).kcal,340);
  assert.throws(()=>t.stageActions([{skill:'health',kind:'food',kcal:-3,title:'A'}],new Set()));
  assert.throws(()=>t.stageActions([{skill:'expense',id:t.data.expenses[0].id,remove:true}],new Set()));
  const rows=[{at:'2027-01-05T08:00',type:'交通',cents:200},{at:'2027-01-05T10:00',type:'餐饮',cents:300},{at:'2026-12-01T00:00',type:'其他',cents:200}];
@@ -280,7 +306,22 @@ async function checkV18(){
  const selectedColor=$('.legendRow i').style.background;
  assert.ok(selectedColor);assert.equal(selectedColor,$('.col i').style.background);
  await click('close');
+ await page('board');await click('new','','.bottom ');fill('title','测试转周期');fill('date','2028-01-31');await save();
+ const first=t.data.tasks.at(-1).id;
+ await click('filter','all');await click('editTask',first);
+ fill('repeat','monthly');fill('end','2028-03-31');await save();
+ const seriesId=t.taskBy(first).series,items=()=>t.data.tasks.filter(x=>x.series===seriesId);
+ assert.ok(seriesId);assert.equal(items().length,3);
+ const middle=items()[1].id;
+ await click('editTask',middle);assert.equal(form().range.value,'one');fill('title','二月');await save();
+ await click('editTask',middle);fill('end','2028-05-31');assert.equal(form().range.value,'future');await save();
+ assert.equal(items().length,5);assert.equal(items().at(-1).date,'2028-05-31');assert.equal(t.taskBy(first).title,'测试转周期');
+ await click('editTask',middle);fill('range','all');fill('memo','批量更新');await save();
+ assert.ok(items().every(x=>x.memo==='批量更新'));assert.equal(t.taskBy(first).title,'测试转周期');
+ await click('editTask',middle);fill('repeat','once');
+ w.confirm=()=>false;await submit();assert.ok($('#modal').open);assert.equal(items().length,5);
+ w.confirm=()=>true;await save();assert.equal(items().length,1);assert.equal(t.taskBy(middle).series,'');
  assert.ok(t.valid(t.upgrade(w.JSON.parse(raw))));
- console.log('Passed v1.8.1 goal hierarchy, recursive tasks, ordering, habit links and colors')
+ console.log('Passed v1.8.2 goal hierarchy, recursive tasks, ordering, habit links and colors')
 }
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});
