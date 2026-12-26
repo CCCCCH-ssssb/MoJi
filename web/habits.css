@@ -1,0 +1,145 @@
+.planMenu,.sleepHeading{font:inherit;color:inherit;padding:0;gap:4px}
+.heroWrap{position:relative}.heroWrap .banner{margin-bottom:0}
+.jot.ib{position:absolute;right:14px;bottom:12px;background:#fffffff0;color:var(--pine);border-radius:50%;height:34px;width:34px}
+.jot.noted:after{content:"";position:absolute;right:0;top:0;background:#e3a54a;border-radius:50%;width:9px;height:9px}
+.monthlyStrip{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:16px;background:white;padding:0 14px;width:100%;height:53px;margin:12px 0;color:var(--pine)}
+.monthlyStrip>.meter,.monthlyStrip>span{flex:1;margin:0}.monthlyStrip small{white-space:nowrap;font-size:.79rem}
+.wellHero>button{color:white;display:block;text-align:left;padding:0}
+.wellHero>button span{display:flex;align-items:center;gap:3px;font-size:.8rem}
+.wellHero{padding:15px 17px;row-gap:11px}.wellBtns button{min-height:34px}
+.night .sleepValue em{font:400 .69rem sans-serif;color:var(--sub);margin-left:5px}
+.sleepLine{display:flex;align-items:center;flex:1;gap:4px;min-width:0}
+.sleepLine .sleepAdd{height:24px;width:24px;background:#edf5f1;color:var(--pine);border-radius:50%;flex-shrink:0}
+.sleepLine .sleepAdd svg{width:15px}.night .sleepValue b{font-size:1rem}
+.night .sleepValue small{font-size:.68rem}.night .nightBars span{width:clamp(12px,4vw,22px)}
+.night.card{padding:12px 15px}.night .between+.between{margin-top:4px}
+.hbars{position:relative}.hbars .energyCover.ib{position:absolute;inset:0;width:100%;height:100%;background:transparent;color:transparent}
+.habitRow,.habitRow>button:first-child,.habitReview{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.habitRow>button:first-child,.habitReview{flex:1;min-width:0;text-align:left;padding:13px 0;width:100%;font-size:.95rem}
+.habitRow span,.habitReview span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600}
+.habitRow small,.habitReview small{display:block;margin-top:4px;color:var(--sub);font-size:.78rem;font-weight:400;white-space:pre-wrap}
+.habitRow b,.habitReview b{font-weight:500;font-size:.8rem;color:var(--sub);display:flex;align-items:center;gap:3px}
+.habitRow .met,.habitReview b{color:var(--pine)}
+.habitRow+.habitRow,.habitReview+.habitReview{border-top:1px solid var(--line)}
+.habitRow .hit{width:35px;height:35px;border-radius:50%;background:#e4f2ec;color:var(--pine)}
+.habitRow .checked,.habitDots .ok{background:var(--pine);color:white}
+.hCard.card{padding-bottom:8px}.hCard .addline{margin:7px 0}
+.habitStat{padding:17px;background:#edf5f0;color:var(--pine);border-radius:16px;display:grid;grid-template-columns:1fr auto;gap:5px}
+.habitStat strong{font-size:1.35rem}.habitStat button{grid-column:2;grid-row:1/3;align-self:center}
+.habitDots{display:flex;flex-wrap:wrap;gap:5px}.habitDots button{min-width:30px;min-height:32px;background:#f1f4f3;color:#697d74;border-radius:8px;font-size:.77rem}
+.habitDots .miss{background:#faead9;color:#915125}
+@media(max-width:365px){.night .sleepValue b{font-size:.91rem}.sleepLine{gap:1px}.night .nightBars span{width:3.7vw}.night .sleepValue em{margin-left:3px;font-size:.62rem}.wellHero>button span{font-size:.72rem}.wellHero{column-gap:5px}}
+
+
+/* 1.6: shared spacing, controls and record density */
+main .stack,main .columns{gap:11px}
+main .card:not(.leaves):not(.night):not(.taskboard):not(.calendarcard){padding-block:14px}
+main .period,main .overview,main .wellHero,main .banner:not(.taskHero){margin-bottom:11px}
+main .overview{padding-block:15px}.category{margin-top:15px}
+.monthlyStrip{margin:10px 0;height:49px}
+main .listgroup h3,.billday>.between{margin-top:12px}
+main .goalrow{padding-block:12px}
+#editor>.fields:not(.agentPage .fields):not(.writer .fields){gap:12px}
+.fullPage .dialoghead{margin-bottom:11px}
+.planMenu{min-height:38px}.planMenu svg{stroke-width:2.4}
+.taskmeta .linkedMark{display:inline-flex;flex:0 0 auto;overflow:visible;align-items:center;margin-left:3px}
+.taskmeta .linkedMark svg{color:inherit}
+.promptBox>.photoOnly{justify-content:flex-end}
+.alarmHelp>div{min-height:32px}.alarmHelp small{font-size:.76rem;line-height:1.45}
+.sleepLine .sleepValue small{display:flex;align-items:center;gap:4px;line-height:17px}
+.sleepLine .sleepAdd.ib{margin-left:3px;border:0;border-radius:8px;width:32px;height:32px;color:#736c9a;background:#f2f1fa}
+.sleepLine .sleepAdd svg{width:18px}.night .mutedAuto{color:#9aaba5}
+.habitRow>button:first-child{padding:11px 0}.habitRow b,.periodScore{flex-direction:column;align-items:flex-end;gap:6px}
+.segments{display:flex;gap:2px;width:74px;height:6px;overflow:hidden;border-radius:4px}
+.segments>i{flex:1;background:#e6eeeb;overflow:hidden;border-radius:3px}
+.segments>i>i{display:block;height:100%;background:linear-gradient(100deg,#77c8aa,#197860);border-radius:3px}
+.segments.above>i{background:#f3d8b7}
+.denseDetail .dialoghead{padding:7px 0;margin-bottom:7px}
+.denseDetail .dialoghead h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;display:block}
+.denseDetail .headEnd{display:flex;align-items:center;gap:14px;flex:none;margin-left:auto}
+.denseDetail .pauseBtn{border-radius:10px;background:#eff5f2;color:#286c57;padding:6px 12px;font-size:.83rem}
+.denseDetail .editRule.ib{color:var(--pine);width:35px;border-radius:9px;background:#eff5f2}
+.denseDetail .headEnd:empty{display:none}
+.thinPeriod,.thinPeriod>div,.heatReadout,.heatScale,.heatTitle{display:flex;align-items:center}
+.thinPeriod,.heatReadout{justify-content:space-between;gap:4px}
+.thinPeriod{min-height:36px}.thinPeriod .ib{width:29px;height:36px;padding:0}
+.thinPeriod .datePill{font-variant-numeric:tabular-nums;font-weight:650;color:#234b40;font-size:.84rem;gap:5px;padding:6px 3px;white-space:nowrap}
+.thinPeriod .seg button{font-size:.8rem;min-height:30px;padding:4px 9px}
+.nowBtn{font-size:.81rem;color:var(--pine);height:34px;padding:0 7px}
+.denseDetail .habitStat{padding:12px 15px;align-items:center;gap:3px}
+.habitStat .periodScore{grid-row:1/3;grid-column:2;display:flex;font-size:.82rem}
+.heatReadout{font-size:.88rem;padding:6px 12px;background:#f0f7f4;border-radius:12px}
+.heatTitle{margin:5px 0 0}.denseDetail h2{font-size:.98rem}.denseDetail .dialoghead h2{font-size:1.07rem}
+#restChart .thinPeriod{margin-bottom:10px}.restStats{padding:13px;margin-bottom:10px}.restStats strong{margin:2px 0 12px}
+.hbars i.exercise,.healthkey span.exercise:before{background:var(--pine)}
+.hbars>button.lit{background:#27795a12}.detailPlot .healthkey{margin:0}.detailPlot{background:#f6f9f7;padding:14px 12px;border-radius:15px}
+.detailPlot .hbars{height:153px;margin-top:8px}.detailPlot .hbars small{font-size:.67rem}
+.detailPlot .hbars i:only-child{width:68%}.detailPlot .analysisBtn{margin:0;min-height:36px}
+@media(max-width:370px){.thinPeriod .datePill{font-size:.77rem}.thinPeriod .ib{width:24px}.thinPeriod .seg button{font-size:.74rem;padding:3px 6px}.sleepLine .sleepAdd.ib{width:28px;margin-left:0}.segments{width:60px}}
+
+
+/* Shared trend controls */
+.ledger{position:relative}.ledgerCover{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
+.ledgerTop .seg,.ledgerBtns button{position:relative}
+.reportNav .seg{flex:none}.reportNav .datePill{line-height:1.2;gap:3px}
+.reportNav .nowBtn{margin-left:auto;margin-right:6px;min-width:34px}.reportNav .isCustom{color:var(--pine);background:var(--soft);border-radius:8px}
+#rangeSheet form{padding:0 18px 16px}#rangeSheet output{font-size:.83rem;color:#ae4438}
+#rangeSheet input{min-width:0;max-width:100%}
+#plot .bars{height:158px}.legendRow{display:flex;gap:8px 13px;flex-wrap:wrap}
+.legendRow button{gap:5px;padding:4px 0;font-size:.77rem;color:#48635a;max-width:100%;overflow-wrap:anywhere}
+.legendRow i{width:9px;height:9px;border-radius:3px;flex:none}.legendRow .picked{font-weight:650;color:var(--pine);text-decoration:underline}
+.restGraph button{min-width:0;flex:1 1 0;padding:0}.restGraph small{white-space:nowrap;font-size:.66rem}
+.restFocus{padding:0;background:white;margin-bottom:0}.restFocus .nightRow{border-bottom:1px solid var(--line)}
+.denseDetail .pauseBtn,.denseDetail .editRule.ib{height:32px;min-height:32px;padding-block:0}
+.denseDetail .editRule.ib{width:32px}.denseDetail .editRule svg{width:17px;height:17px}
+.habitRow .hit{width:32px;height:32px;position:relative}.habitRow .hit:before{content:"";position:absolute;inset:-5px}
+.habitRow .hit svg{width:17px;height:17px}
+.habitPage .habitStat small{font-size:.76rem;line-height:1.45;overflow-wrap:anywhere}
+.adjust{display:flex;gap:4px;padding:4px;border-radius:12px;background:#edf3ef}
+.adjust label{flex:1;display:block;position:relative}
+.adjust input{position:absolute;opacity:0;inset:0;min-height:0;height:100%}
+.adjust span{display:block;text-align:center;padding:9px;border-radius:9px}
+.adjust input:checked+span{background:white;color:var(--pine);font-weight:650;box-shadow:0 1px 5px #183b2d12}
+.adjust input:focus-visible+span{outline:2px solid var(--pine)}
+@media(max-width:395px){
+ .reportNav .seg button{padding:4px 6px;font-size:.74rem}.reportNav .nowBtn{font-size:.76rem;padding:0 4px}
+ .reportNav .ib{width:24px}.reportNav .datePill{font-size:.76rem}
+}
+@media(max-width:355px){
+ .reportNav .seg button{padding:4px 5px}.reportNav .datePill svg{display:none}.reportNav .datePill{padding:4px 1px}
+ .reportNav .nowBtn{padding:0 1px;margin-right:3px}.reportNav{gap:2px}.reportNav .seg{gap:0}
+}
+
+.guideLink{justify-content:flex-start;padding:10px 12px;color:var(--pine);background:var(--soft);border-radius:12px}
+.guideRow,.guideActions{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.guideRow{padding:14px 0;border-bottom:1px solid var(--line);font-size:.93rem}
+.guideRow small{display:block;font-weight:400;line-height:1.5;margin-top:4px;font-size:.76rem}
+.guideRow b,.guideRow .textbtn,.guideRow label{white-space:nowrap;flex:none;color:var(--pine);font-size:.8rem}
+.guideRow label{display:flex;align-items:center;gap:5px}
+.guideRow input[type=checkbox]{appearance:auto;min-height:18px;width:18px;height:18px;accent-color:var(--pine)}
+.guideActions{padding-top:15px}.guideActions .primary{flex:1}.alarmHelp details{margin-top:10px;font-size:.85rem}
+
+
+/* Calendar cells keep their full hit area; the smaller inset square is the mark. */
+.heatMap{--size:clamp(21px,6.2vw,25px);min-width:0;display:flex;align-items:flex-start;gap:5px}
+.heatWeek,.dayGrid,.heatMonths{display:grid;grid-auto-rows:var(--size)}
+.heatWeek small,.heatMonths small{display:grid;place-items:center;font-size:.66rem;white-space:nowrap}
+.heatViewport{min-width:0;flex:1;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;overflow-y:hidden}
+.heatCanvas{padding:2px 3px;width:max-content;margin-inline:auto}
+.weekHeat .heatWeek{width:16px}
+.weekHeat .dayGrid,.heatMonths{grid-template-columns:repeat(var(--weeks),var(--size))}
+.weekHeat .dayGrid{grid-template-rows:repeat(7,var(--size));grid-auto-flow:column}
+.heatMonths small{justify-self:start;margin-left:2px;min-width:0}
+.dayGrid .heatCell{width:100%;height:100%;min-width:0;padding:0;touch-action:manipulation;transition:none;border-radius:5px}
+.heatCell:before{content:'';display:block;width:min(21px,calc(var(--size) - 4px));height:min(21px,calc(var(--size) - 4px));border-radius:4px;background:var(--heat)}
+.heatCell[aria-pressed=true]:before{outline:1.5px solid #135944;outline-offset:1px}
+.heatLegend,.heatLegend span{display:flex;align-items:center;gap:6px;font-size:.7rem;color:var(--sub)}
+.heatLegend{justify-content:space-between}.heatLegend small{font-size:inherit}
+.heatLegend i{height:8px;width:68px;border-radius:4px;background:linear-gradient(90deg,#c3ecd9,#54b891,#0c614b)}
+.heatLegend.binary i{width:24px;height:10px;border-radius:2px;background:linear-gradient(90deg,#e9eeeb 0 42%,transparent 42% 58%,#11674f 58%)}
+.compactHeat{--size:26px;display:block;max-width:234px;width:100%;margin:0 auto}
+.compactHeat .dayGrid,.compactHeat .heatWeek{grid-template-columns:repeat(7,1fr)}
+.compactHeat .heatCanvas{width:100%}.compactHeat .heatCell:before{width:21px;height:21px}
+.habitPage .heatTitle{margin:3px 0 0}
+.habitPage .fields{gap:12px}
+

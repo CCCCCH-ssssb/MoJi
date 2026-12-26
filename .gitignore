@@ -1,0 +1,26 @@
+# Signing and local configuration
+*.p12
+*.jks
+*.keystore
+*.pem
+*.key
+private.txt
+private-v*/
+signing/
+.env*
+local.properties
+
+# Local data and build artifacts
+rixu-backup-*.json
+planner.json.gz*
+*.csv
+*.apk
+*.idsig
+*.aab
+*.zip
+*.class
+out/
+build/
+node_modules/
+__pycache__/
+.DS_Store

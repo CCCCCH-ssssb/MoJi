@@ -1,0 +1,140 @@
+package cn.ch.rixu;
+
+import android.app.*;
+import android.os.Build;
+import android.content.*;
+import java.util.*;
+import org.json.JSONObject;
+
+public final class Scheduler extends BroadcastReceiver {
+    static final String CHANNEL="rixu.planner.v1";
+    static final String RING="rixu.alarm.v2";
+    static final String ALARM="cn.ch.rixu.FIRE";
+    static final int FLAGS=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
+
+    static void channel(Context c){
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL,"任务与复盘",NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel ring=new NotificationChannel(RING,"铃声提醒",NotificationManager.IMPORTANCE_HIGH);
+        ring.setSound(null,null);
+        nm.createNotificationChannel(ring);
+    }
+    static boolean enabled(Context c) {
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        NotificationChannel ch=nm.getNotificationChannel(CHANNEL);
+        return nm.areNotificationsEnabled() && ch!=null && ch.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+    }
+    static boolean exact(Context c) {
+        return Build.VERSION.SDK_INT<31||c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
+    }
+    static void show(Context c,String key,String title,String body,String target){
+        show(c,key,title,body,target,false);
+    }
+    static void show(Context c,String key,String title,String body,String target,boolean ring){
+        if(ring){
+            AlarmSound.start(c,new Intent().putExtra("key",key).putExtra("title",title)
+                .putExtra("body",body).putExtra("target",target));
+            return;
+        }
+        Intent open=new Intent(c,Main.class).setAction("cn.ch.rixu.OPEN."+key).putExtra("target",target);
+        PendingIntent pi=PendingIntent.getActivity(c,0,open,FLAGS);
+        Notification notice=new Notification.Builder(c,CHANNEL)
+            .setSmallIcon(R.drawable.notice).setColor(0xff15634f)
+            .setContentTitle(title).setContentText(body).setContentIntent(pi)
+            .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setCategory(Notification.CATEGORY_REMINDER).build();
+        c.getSystemService(NotificationManager.class).notify(key,1,notice);
+    }
+    static final String BELL="cn.ch.rixu.BELL";
+    static SharedPreferences state(Context c){return c.getSharedPreferences("alarm-state",Context.MODE_PRIVATE);}
+    static boolean ringEnabled(Context c){
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        NotificationChannel ch=nm.getNotificationChannel(RING);
+        return nm.areNotificationsEnabled() && ch!=null && ch.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+    }
+    static String schedule(Context c,long at,PendingIntent pi,boolean ring){
+        AlarmManager am=c.getSystemService(AlarmManager.class);
+        if(at==Long.MAX_VALUE){am.cancel(pi);return "";}
+        if(exact(c)){
+            try{
+                if(ring){
+                    Intent open=new Intent(c,Main.class).setAction("cn.ch.rixu.SHOW_ALARMS");
+                    PendingIntent show=PendingIntent.getActivity(c,10,open,FLAGS);
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(at,show),pi);
+                    return "系统闹钟";
+                }
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);
+                return "精确定时";
+            }catch(SecurityException denied){}
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);
+        return "普通定时";
+    }
+    static synchronized void trial(Context c,boolean enabled){
+        state(c).edit().putLong("trial",enabled?System.currentTimeMillis()+60000L:0L).commit();
+        sync(c);
+    }
+    // Ring alarms must stay registered even if an earlier ordinary alarm is deferred.
+    static synchronized void sync(Context c){sync(c,false);}
+    static synchronized void sync(Context c,boolean fired) {
+        SharedPreferences state=state(c);
+        try {
+            channel(c);
+            PendingIntent pi=PendingIntent.getBroadcast(c,7,new Intent(c,Scheduler.class).setAction(ALARM),FLAGS);
+            PendingIntent bell=PendingIntent.getBroadcast(c,8,new Intent(c,Scheduler.class).setAction(BELL),FLAGS);
+            String raw=Store.load(c);
+            if(raw.isEmpty())return;
+            long now=System.currentTimeMillis(),next=Long.MAX_VALUE,ringAt=Long.MAX_VALUE;
+            boolean notifications=enabled(c),rings=ringEnabled(c);
+            SharedPreferences seen=c.getSharedPreferences("recent-alerts",Context.MODE_PRIVATE);
+            SharedPreferences.Editor edit=seen.edit(),status=state.edit().remove("error");
+            for(Map.Entry<String,?> h:seen.getAll().entrySet()){
+                if((long)h.getValue()<now-25*Plan.HOUR)edit.remove(h.getKey());
+            }
+            long trial=state.getLong("trial",0);
+            if(trial>now&&rings)ringAt=trial;
+            else if(trial>0){
+                status.remove("trial");
+                if(rings&&trial>=now-300000){
+                    show(c,"ring","磨磨唧记 · 定时测试","锁屏或后台响铃测试","",true);
+                    triggered(status,now,fired);
+                }
+            }
+            for(Plan.Entry e:Plan.read(new JSONObject(raw),now)) {
+                boolean ring="ring".equals(e.channel),mail="email".equals(e.channel);
+                if(seen.contains(e.key)||(!mail&&!(ring?rings:notifications)))continue;
+                if(e.at>now){
+                    if(ring)ringAt=Math.min(ringAt,e.at);
+                    else next=Math.min(next,e.at);
+                }else{
+                    if(mail){
+                        if(!MailJob.queue(c,e.key))show(c,e.key,"邮件未排入队列",e.title,e.target);
+                    }else{
+                        show(c,e.key,e.title,e.body,e.target,ring);
+                        if(ring)triggered(status,now,fired);
+                    }
+                    edit.putLong(e.key,now);
+                }
+            }
+            edit.apply();
+            String mode=schedule(c,ringAt,bell,true);
+            status.putLong("next",mode.isEmpty()?0:ringAt).putString("mode",mode).apply();
+            schedule(c,next,pi,false);
+        }catch(Exception e){
+            state.edit().putBoolean("error",true).apply();
+            android.util.Log.w("Rixu","Reminder refresh: "+e.getClass().getSimpleName());
+        }
+    }
+    static void triggered(SharedPreferences.Editor status,long now,boolean fired){
+        status.putLong("last",now).putBoolean("fired",fired);
+    }
+    @Override public void onReceive(Context context,Intent intent) {
+        String action=intent.getAction();
+        if(action!=null&&(action.startsWith(AlarmSound.STOP)||action.startsWith(AlarmSound.DEFER)||action.startsWith(AlarmSound.AGAIN))){
+            AlarmSound.receive(context,intent);return;
+        }
+        PendingResult job=goAsync();
+        Context app=context.getApplicationContext();
+        new Thread(()->{try{sync(app,BELL.equals(action)||ALARM.equals(action));}finally{job.finish();}}).start();
+    }
+}

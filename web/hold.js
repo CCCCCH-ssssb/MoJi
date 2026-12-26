@@ -1,0 +1,48 @@
+'use strict';
+paths.trash='M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17';
+function holdItem(target){
+ const sub=target.closest('[data-sub]');
+ if(sub)return ['sub',sub.dataset.sub];
+ const goal=target.closest('[data-goal]');if(goal)return ['goal',goal.dataset.goal];
+ const el=target.closest('.taskwrap')?.querySelector('.taskbody')||target.closest('button[data-act]');
+ if(!el)return null;
+ const kind=({logEdit:'log',habitDetail:'habit',editTask:'task',editBill:'bill',healthEdit:'health',sleepEdit:'sleep',intoBook:'book',readPage:'paper',note:'journal'})[el.dataset.act];
+ if(kind==='habit')return [kind,el.dataset.id.split(':')[0]];
+ if(kind==='sleep')return data.sleep.some(s=>s.date===el.dataset.id)?['sleep',el.dataset.id]:null;
+ if(!kind||!el.dataset.id||kind==='journal'&&!data.notes[el.dataset.id])return null;
+ return [kind,el.dataset.id]
+}
+function showHold(kind,key){
+ const names={log:'打卡',habit:'习惯',task:'任务',sub:'子任务',goal:'目标',bill:'开销',sleep:'睡眠',health:'健康记录',book:'记事本',paper:'笔记',journal:'手记'};
+ const act=()=>{
+  if(kind==='sub'){
+   const [parent,child]=key.split(':');
+   return popup('删除子任务','<p>确认删除这个子任务？</p>',()=>change(d=>{
+    const t=d.tasks.find(t=>t.id===parent);t.subs=t.subs.filter(s=>s.id!==child)
+   },'子任务已删除'),'确认删除')
+  }
+  if(kind==='journal')return popup('删除手记','<p>确认删除 '+esc(prettyPeriod(key))+' 的手记？</p>',()=>change(d=>{delete d.notes[key]},'手记已删除'),'确认删除');
+  if(kind==='book'&&inBook(key).length){modal.close();return toast('请先移动或删除本内笔记，再删除空本')}
+  if(kind==='paper'&&data.pages.find(x=>x.id===key)?.locked&&!unlockedTitles)return;
+  handlers[{log:'delLog',habit:'delHabit',task:'delTask',goal:'delGoal',bill:'delBill',sleep:'delSleep',health:'healthDelete',book:'deleteBook',paper:'deletePage'}[kind]](key)
+ };
+ popup(names[kind]+'操作',btn('holdDelete','删除','trash','redAction')+btn('close','取消','','outline'));
+ modal.classList.add('holdSheet');
+ handlers.holdDelete=act
+}
+function initHold(){
+ let session=null,blockNext=false;
+ const reset=()=>{if(session)clearTimeout(session.timer);session=null};
+ document.addEventListener('pointerdown',e=>{
+  reset();blockNext=false;
+  if(!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,[contenteditable]'))return;
+  const item=holdItem(e.target);if(!item)return;
+  session={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+   reset();blockNext=true;showHold(...item)
+  },540)}
+ },{passive:true});
+ document.addEventListener('pointermove',e=>{if(session&&Math.hypot(e.clientX-session.x,e.clientY-session.y)>9)reset()},{passive:true});
+ for(const k of ['pointerup','pointercancel','scroll'])document.addEventListener(k,reset,true);
+ document.addEventListener('click',e=>{if(blockNext&&e.detail){e.preventDefault();e.stopImmediatePropagation();blockNext=false}},true);
+ document.addEventListener('contextmenu',e=>{if(holdItem(e.target))e.preventDefault()})
+}

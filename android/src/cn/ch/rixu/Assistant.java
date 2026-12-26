@@ -1,0 +1,95 @@
+package cn.ch.rixu;
+
+import android.content.*;
+import android.util.Base64;
+import android.net.Uri;
+import android.graphics.*;
+import android.media.ExifInterface;
+import java.io.*;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import java.nio.charset.StandardCharsets;
+import org.json.*;
+
+final class Assistant {
+    final SharedPreferences prefs;
+    final Context context;
+    Assistant(Context c){context=c;prefs=c.getSharedPreferences("providers",Context.MODE_PRIVATE);}
+    String provider(){return prefs.getString("active","DeepSeek");}
+    String model(String p){return prefs.getString("model"+p,p.equals("OpenAI")?"gpt-4.1-mini":"deepseek-flash");}
+    String config(){
+        JSONObject o=new JSONObject();
+        try{
+            o.put("active",provider());
+            for(String p:new String[]{"DeepSeek","OpenAI"})o.put(p,new JSONObject()
+                .put("model",model(p)).put("ready",prefs.contains("secret"+p)));
+        }catch(Exception ignored){}
+        return o.toString();
+    }
+    boolean setup(String p,String model,String token,boolean clear){
+        if(!("OpenAI".equals(p)||"DeepSeek".equals(p))||!model.matches("[a-zA-Z0-9._:-]{1,100}"))return false;
+        try{
+            SharedPreferences.Editor ed=prefs.edit().putString("active",p).putString("model"+p,model);
+            if(clear)ed.remove("secret"+p);
+            else if(!token.isEmpty()){
+                if(!token.matches("[!-~]{8,1024}"))return false;
+                ed.putString("secret"+p,Base64.encodeToString(Vault.seal(p,token.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP));
+            }
+            return ed.commit();
+        }catch(Exception e){return false;}
+    }
+    static class Failure extends Exception {Failure(String text){super(text);}}
+    String ask(String expected,String system,String query,String photo) throws Exception {
+        String p=provider();
+        if(!p.equals(expected)||!prefs.contains("secret"+p))throw new Failure("请先在用户中心配置当前服务的 API Key");
+        String token=new String(Vault.open(p,Base64.decode(prefs.getString("secret"+p,""),Base64.NO_WRAP)),StandardCharsets.UTF_8);
+        boolean open=p.equals("OpenAI");
+        String endpoint=open?"https://api.openai.com/v1/chat/completions":"https://api.deepseek.com/chat/completions";
+        HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint).openConnection();
+        try{
+            conn.setConnectTimeout(18000);conn.setReadTimeout(85000);conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setUseCaches(false);
+            conn.setRequestProperty("Authorization","Bearer "+token);
+            conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+            JSONObject request=new JSONObject().put("model",model(p))
+                .put("response_format",new JSONObject().put("type","json_object"));
+            if(open)request.put("store",false).put("max_completion_tokens",4096);
+            else request.put("thinking",new JSONObject().put("type","disabled")).put("max_tokens",4096);
+            Object content=query;
+            if(!photo.isEmpty()){
+                if(!photo.startsWith("data:image/jpeg;base64,")||photo.length()>4000000)throw new Failure("请重新选择一张较小的照片");
+                content=new JSONArray().put(new JSONObject().put("type","text").put("text",query))
+                    .put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",photo)));
+            }
+            request.put("messages",new JSONArray().put(new JSONObject().put("role","system").put("content",system))
+                .put(new JSONObject().put("role","user").put("content",content)));
+            byte[] bytes=request.toString().getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(bytes.length);
+            try(OutputStream out=conn.getOutputStream()){out.write(bytes);}
+            int code=conn.getResponseCode();
+            if(code!=200)throw new Failure(code==401?"API Key 无效，请检查所选服务及密钥":code==429?"请求过多或额度不足，请检查服务商账户":code==402?"服务商账户余额不足":code==400||code==404?"模型或输入格式不受支持，请在 AI 设置中核对模型":"服务请求失败（"+code+"），请稍后再试");
+            JSONObject pick=new JSONObject(Store.text(conn.getInputStream())).getJSONArray("choices").getJSONObject(0);
+            if(!"stop".equals(pick.optString("finish_reason")))throw new Failure("回答未完整返回，请分成几次提交");
+            return pick.getJSONObject("message").getString("content");
+        }finally{conn.disconnect();}
+    }
+    String photo(Uri uri)throws Exception{
+        ContentResolver cr=context.getContentResolver();
+        BitmapFactory.Options opt=new BitmapFactory.Options();opt.inJustDecodeBounds=true;
+        try(InputStream in=cr.openInputStream(uri)){BitmapFactory.decodeStream(in,null,opt);}
+        if(opt.outWidth<1||opt.outHeight<1)throw new IOException();
+        opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1920)opt.inSampleSize*=2;
+        opt.inJustDecodeBounds=false;
+        Bitmap src;
+        try(InputStream in=cr.openInputStream(uri)){src=BitmapFactory.decodeStream(in,null,opt);}
+        if(src==null)throw new IOException();
+        int o=1;
+        try(InputStream in=cr.openInputStream(uri)){o=new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION,1);}catch(Exception ignored){}
+        Matrix matrix=new Matrix();float scale=Math.min(1f,1280f/Math.max(src.getWidth(),src.getHeight()));
+        matrix.postScale(scale,scale);matrix.postRotate(o==6?90:o==3?180:o==8?270:0);
+        Bitmap result=Bitmap.createBitmap(src,0,0,src.getWidth(),src.getHeight(),matrix,true);
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        result.compress(Bitmap.CompressFormat.JPEG,82,bytes);result.recycle();if(src!=result)src.recycle();
+        return "data:image/jpeg;base64,"+Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP);
+    }
+}
