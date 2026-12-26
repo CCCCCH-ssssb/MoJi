@@ -106,7 +106,7 @@ function localSize(){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.8',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ fullPage('用户中心 · 磨磨唧记 1.8.1',field('昵称','name',data.name,'text','required maxlength="25"')+`
  ${native?btn('guide','权限引导','settings','guideLink'):''}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
@@ -197,6 +197,7 @@ function handleBack(){
  if($('#rangeSheet')?.open)return exitTrend();
  const sheet=$('#tagManager');if(sheet?.open){sheet.close();return true}
  if(modal.open){dismiss();return true}
+ if($('.ordering')){render();return true}
  if(page==='notebook'&&openBook()){currentBook='';render();return true}
  if(page==='review'||page==='goal'){page='board';render();return true}
  if(page!=='board'){handlers.page('board');render();return true}
@@ -218,7 +219,7 @@ let lastDay='';
 function appResumed(){
  if(signed)refreshSleep();
  updatePermission();
- if(!signed||modal.open||document.activeElement?.matches('input,textarea'))return;
+ if(!signed||modal.open||$('.ordering')||document.activeElement?.matches('input,textarea'))return;
  if(page==='health'&&healthDay===lastDay)healthDay=today();
  if(page==='board'&&selected===lastDay&&lastDay!==today())pick(today());
  lastDay=today();render()

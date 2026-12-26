@@ -66,7 +66,7 @@ function calendar(){
 }
 function agendaItems(d){
  const list=[...eventsOn(d).filter(e=>e.t.date!==d).map(e=>e.t),...tasksAt(d).sort(sortT)];
- return list.map(t=>taskRow(t,t.date!==d,true)).join('')||empty('这一天还没有安排','calendar')
+ return list.map(t=>taskRow(t,t.date!==d,true,t.date!==d&&!data.tasks.includes(t)?1:0)).join('')||empty('这一天还没有安排','calendar')
 }
 function agenda(k){
  pick(k);render();popup(dateName(k)+' · 周'+zhDays[weekday(k)],btn('slot','添加日程','plus','textbtn',k)+agendaItems(k))

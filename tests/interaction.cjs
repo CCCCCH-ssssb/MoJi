@@ -2,15 +2,19 @@
 const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('node:assert/strict'),path=require('path');
 const web=file=>fs.readFileSync(path.join(__dirname,'../web/',file),'utf8'),html=web('index.html');
 let gate,plain;let raw='',query,saveCount=0;
-const {window:w}=new JSDOM(html,{url:'https://appassets.androidplatform.net/',runScripts:'outside-only'});
+const dom=new JSDOM(html,{url:'https://appassets.androidplatform.net/',runScripts:'outside-only'});
+const w=dom.window;
 w.Rixu={mailSettings:()=>JSON.stringify({ready:true}),secureNote:()=>{},savePrivate:(_,s)=>{plain=s;return 'A'.repeat(68)},readPrivate:()=>plain,editedPrivate:(_,s)=>plain=s,noteAuth:(...args)=>gate=args,read:()=>raw,write:s=>{raw=s;saveCount++;return true},legacy:()=>false,size:()=>raw.length,enabled:()=>true,exact:()=>true,
  aiSettings:()=>JSON.stringify({active:'DeepSeek',DeepSeek:{model:'deepseek-flash',ready:true},OpenAI:{model:'gpt-4.1-mini',ready:false}}),
  askAI:(...args)=>query=args,inputAI:()=>{}};
-w.HTMLElement.prototype.scrollIntoView=w.scrollTo=()=>{};
+w.HTMLElement.prototype.scrollIntoView=w.scrollBy=w.scrollTo=()=>{};
 w.HTMLDialogElement.prototype.show=w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
 w.HTMLDialogElement.prototype.close=function(){this.open=false};
-const src=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>web(m[1])).join('\n');
-w.eval(src+'\nwindow.test={showHold,taskBy,habitContribution,eventsOn,heatValues,heatScale,guideReturned,habitStat,progress,habitRows,activeDay,historyOf,nightClock,spanFor,noteResult,lockNotes,holdItem,get data(){return data},stageActions,upgrade,contextFor,spendingBars,mergeBackup,nearestPending,importBackup,agentReply,periodNotice,valid,showAgent,handlers,today}');
+// 与 WebView 一样逐个加载，防止合并脚本掩盖对后加载函数的提前引用。
+for(const [,file] of html.matchAll(/<script src="([^"]+)"/g)){
+ require('node:vm').runInContext(web(file),dom.getInternalVMContext(),{filename:file})
+}
+w.eval('window.test={showHold,taskBy,habitContribution,eventsOn,heatValues,heatScale,guideReturned,habitStat,progress,habitRows,activeDay,historyOf,nightClock,spanFor,noteResult,lockNotes,holdItem,get data(){return data},stageActions,upgrade,contextFor,spendingBars,mergeBackup,nearestPending,importBackup,agentReply,periodNotice,valid,showAgent,handlers,today}');
 const t=w.test,d=w.document,$=x=>d.querySelector(x),all=x=>Array.from(d.querySelectorAll(x));
 const click=async(a,k='',prefix='')=>{const el=$(prefix+'[data-act="'+a+'"]'+(k?'[data-id="'+k+'"]':''));assert.ok(el,a+' '+k+' | '+$('#toast').textContent);el.click();await Promise.resolve();await Promise.resolve()};
 const form=()=>$('#editor').elements;
@@ -223,10 +227,37 @@ async function checkV18(){
  assert.equal(t.taskBy(leaf).done,true);assert.equal(pct(year),0);
  await click('filter','todo');
  const next=await addTask('排序演示');
+ // 无时间的任务只显示标题、标签与目标，所有层级的子任务均不显示分类。
+ const rowOf=id=>$('.taskboard [data-task="'+id+'"] > .task');
+ assert.ok(rowOf(root).querySelector('.tag'));
+ assert.ok(!rowOf(root).querySelector('time'));
+ assert.equal(rowOf(next).querySelector('.taskmeta'),null);
+ assert.equal(all('.taskboard .nested .tag').length,0);
+ assert.equal(rowOf(sub).querySelector('time').textContent,'15:00');
+ assert.ok(rowOf(leaf).querySelector('.taskLabels').textContent.includes('#重点'));
+ assert.ok(!rowOf(leaf).textContent.includes('完成于'));
+ await click('search');
+ assert.ok(!$('#results [data-task="'+leaf+'"] .tag'));
+ await click('close');
+ await click('editTask',next);fill('due',today+'T20:30');await save();
+ assert.ok(rowOf(next).textContent.includes('20:30'));
+ assert.ok(!rowOf(next).textContent.includes('全天'));
+ // 在原列表内预排，取消不写入，确认后才更新同级顺序。
+ const moveUp=id=>rowOf(id).querySelector('.orderHandle').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+ const before=rowOf(root);
  t.showHold('task',root);await click('orderTasks');
- const key=$('[data-key="'+next+'"] button');
- key.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
- await save();assert.ok(t.taskBy(next).rank<t.taskBy(root).rank);
+ assert.ok(!$('#modal').open);assert.equal(rowOf(root),before);
+ assert.equal(rowOf(sub).querySelector('.orderHandle'),null);
+ moveUp(next);await click('cancelOrder');
+ assert.equal(t.taskBy(next).rank,undefined);
+ t.showHold('task',root);await click('orderTasks');
+ moveUp(next);await click('saveOrder');assert.ok(t.taskBy(next).rank<t.taskBy(root).rank);
+ const sibling=await addTask('同级子任务',root);
+ t.showHold('task',sub);await click('orderTasks');
+ assert.equal(all('.orderHandle').length,2);
+ moveUp(sibling);assert.equal($('.ordering').lastElementChild.dataset.act,'subAdd');
+ await click('saveOrder');assert.equal(t.taskBy(root).subs[0].id,sibling);
+ assert.equal(t.taskBy(sub).subs[0].id,leaf);
  t.showHold('task',sub);await click('taskLabels');fill('labels','嵌套');await save();
  assert.equal(t.taskBy(sub).labels[0],'嵌套');
  await page('health');t.handlers.addHabit();fill('title','一次打卡');fill('end',today);await save();
@@ -250,6 +281,6 @@ async function checkV18(){
  assert.ok(selectedColor);assert.equal(selectedColor,$('.col i').style.background);
  await click('close');
  assert.ok(t.valid(t.upgrade(w.JSON.parse(raw))));
- console.log('Passed v1.8 goal hierarchy, recursive tasks, ordering, habit links and colors')
+ console.log('Passed v1.8.1 goal hierarchy, recursive tasks, ordering, habit links and colors')
 }
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});

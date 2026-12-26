@@ -127,7 +127,15 @@ function noteForm(k){
 }
 function search(){
  popup('搜索任务',field('按名称、标签、分类或备注搜索','q','','search','autofocus placeholder="输入关键词"')+'<div id="results"></div>');
- const q=$('input[name=q]');q.oninput=()=>{const x=q.value.toLowerCase().trim();$('#results').innerHTML=[...taskTree(data.tasks)].map(row=>row.task).filter(t=>[t.title,t.tag,t.memo,t.reason,t.date,...t.labels.map(x=>'#'+x)].join(' ').toLowerCase().includes(x)).sort(sortT).reverse().map(t=>taskRow(t,true)).join('')||empty('没有找到任务','search')};q.oninput()
+ const q=$('input[name=q]');
+ q.oninput=()=>{
+  const x=q.value.toLowerCase().trim();
+  const rows=[...taskTree(data.tasks)].filter(({task:t})=>
+   [t.title,t.tag,t.memo,t.reason,t.date,...t.labels.map(x=>'#'+x)].join(' ').toLowerCase().includes(x));
+  $('#results').innerHTML=rows.sort((a,b)=>sortT(a.task,b.task)).reverse()
+   .map(({task,parent})=>taskRow(task,true,false,parent?1:0)).join('')||empty('没有找到任务','search')
+ };
+ q.oninput()
 }
 function valid(d){
  const str=x=>typeof x==='string', s=x=>str(x)&&/^[a-zA-Z0-9_-]{1,80}$/.test(x),date=x=>str(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&dateStr(dt(x))===x,pk=x=>str(x)&&[4,7].includes(x.length)&&date(x+(x.length===4?'-01-01':'-01'));

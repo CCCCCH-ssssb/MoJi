@@ -7,7 +7,7 @@ const hm=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
 const when=(d)=>d===today()?'今天':d===offset(today(),1)?'明天':d===offset(today(),-1)?'昨天':d.slice(0,4)===today().slice(0,4)?dateName(d):d;
 const stamp=s=>s?when(s.slice(0,10))+' '+s.slice(11,16):'';
 const taskBy=(k,d=data)=>findTask(d.tasks,k)?.task;
-const eventTime=t=>t.time?(t.duration?t.time+'–'+(toMin(t.time)+t.duration>=1440?'次日':'')+hm(toMin(t.time)+t.duration):t.time):'全天';
+const eventTime=t=>t.time?(t.duration?t.time+'–'+(toMin(t.time)+t.duration>=1440?'次日':'')+hm(toMin(t.time)+t.duration):t.time):'';
 const pending=t=>!t.done&&!t.failedAt;
 const isLate=t=>pending(t)&&t.due&&t.due<dateTime();
 const baseTask=()=>({failedAt:'',reason:'',duration:0,due:'',finished:'',subs:[],remind:'',lead:10,channel:'message'});
@@ -70,19 +70,29 @@ function flip(item){
 function tick(t,action='toggle',arg=t.id){
  return `<button type="button" data-act="${action}" data-id="${arg}" class="tick" aria-label="${t.done?'撤销完成':'完成'}：${esc(t.title)}"><span>${t.done?ic('check',16):''}</span></button>`
 }
+// 仅展示用户安排的时间。完成、失败的记录时间仍可在编辑页查看。
+function taskMeta(t,showDate,live){
+ const goal=data.goals.find(g=>g.id===t.goal);
+ const start=t.time?`${ic('clock',14)}<time>${showDate?when(t.date)+' ':''}${eventTime(t)}</time>`:'';
+ const bell=live&&t.remind?ic('bell',14):'';
+ const link=goal?`<span class="linkedMark" style="color:${colors[goal.c]}">${ic('target',13)}</span><span>${esc(goal.title)}</span>`:'';
+ const meta=start+(t.time?bell:'')+link;
+ const late=live&&isLate(t);
+ const due=t.due?`<div class="detail ${late?'late':''}">${late?'已逾期 · ':'截止 '}${stamp(t.due)}${t.time?'':bell}</div>`:'';
+ return (meta?`<div class="meta taskmeta">${meta}</div>`:'')+due
+}
 function taskRow(t,showDate=false,full=false,depth=0,active=true){
- const goal=data.goals.find(g=>g.id===t.goal),sub=t.subs,open=!folded.has(t.id)&&sub.length;
- const details=`<div class="meta taskmeta">${ic('clock',14)}<time>${showDate?when(t.date)+' ':''}${eventTime(t)}</time>${t.remind&&active&&pending(t)?ic('bell',14):''}${goal?'<span class="linkedMark" style="color:'+colors[goal.c]+'">'+ic('target',13)+'</span><span>'+esc(goal.title)+'</span>':''}</div>`;
- const info=t.failedAt?'失败于 '+stamp(t.failedAt)+' · '+esc(t.reason):t.done&&t.finished?'完成于 '+stamp(t.finished):t.due?(active&&isLate(t)?'已逾期 · ':'截止 ')+stamp(t.due):'';
+ const sub=t.subs,open=!folded.has(t.id)&&sub.length;
  const live=active&&pending(t);
+ const category=depth?'':btn('editTask',esc(t.tag),'','tag',t.id).replace('class="tag"','class="tag" style="--tag:'+tagColor(t.tag)+'"');
  const labels=t.labels.map(x=>`<span>#${esc(x)}</span>`).join('');
  const childRows=full&&open?`<div class="sublist ${depth>=3?'deep':''}">${sub.map(s=>taskRow(s,s.date!==t.date,true,depth+1,live)).join('')}${btn('subAdd','添加子任务','plus','subadd',t.id)}</div>`:'';
  const count=live?stats(sub)[0]+'/'+sub.length:open?'收起':'展开';
  return `<div class="taskwrap ${depth?'nested':''}" data-task="${t.id}"><div class="task ${t.done?'isdone':''}">${t.failedAt?ib('editTask','close','失败：'+t.title,t.id,'failedIcon'):tick(t)}
- <button type="button" class="taskbody" data-act="editTask" data-id="${t.id}"><div class="line"><strong>${esc(t.title)}</strong>${t.series?ic('repeat',15):''}</div>${!depth||showDate||t.time||goal||t.remind?details:''}
+ <button type="button" class="taskbody" data-act="editTask" data-id="${t.id}"><div class="line"><strong>${esc(t.title)}</strong>${t.series?ic('repeat',15):''}</div>${taskMeta(t,showDate,live)}
  ${labels?'<div class="taskLabels">'+labels+'</div>':''}
- ${info?'<div class="detail '+(t.failedAt?'late failure':active&&isLate(t)?'late':'')+'">'+info+'</div>':''}</button>
- <div class="rowend">${btn('editTask',esc(t.tag),'','tag',t.id).replace('class="tag"','class="tag" style="--tag:'+tagColor(t.tag)+'"')}
+ ${t.failedAt?'<div class="detail late failure">'+esc(t.reason)+'</div>':''}</button>
+ <div class="rowend">${category}
  ${full?(sub.length?btn('fold',count,open?'down':'right','subtoggle',t.id):ib('subAdd','branch','添加子任务：'+t.title,t.id)):''}</div></div>${childRows}</div>`
 }
 function nearestPending(sorted){

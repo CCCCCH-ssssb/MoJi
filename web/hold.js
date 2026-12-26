@@ -18,16 +18,18 @@ function showHold(kind,key){
   if(kind==='paper'&&data.pages.find(x=>x.id===key)?.locked&&!unlockedTitles)return;
   handlers[{log:'delLog',habit:'delHabit',task:'delTask',goal:'delGoal',bill:'delBill',sleep:'delSleep',health:'healthDelete',book:'deleteBook',paper:'deletePage'}[kind]](key)
  };
+ const group=kind==='task'&&!modal.open&&orderGroup(key);
+ const order=group&&orderRows(group).length>1?btn('orderTasks','拖动排序','order','outline',key):'';
  const actions=kind==='task'?
   btn('taskGoal','关联目标','target','outline',key)+btn('taskLabels','编辑标签','tag','outline',key)+
-  btn('subAdd','添加子任务','branch','outline',key)+btn('orderTasks','拖动排序','order','outline',key):
+  btn('subAdd','添加子任务','branch','outline',key)+order:
   kind==='habit'?btn('habitGoals','关联目标','target','outline',key):'';
  popup(names[kind]+'操作',actions+btn('holdDelete','删除','trash','redAction')+btn('close','取消','','outline'));
  modal.classList.add('holdSheet');
  handlers.holdDelete=act
 }
 Object.assign(handlers,{
- taskGoal:linkTaskGoal,habitGoals:linkHabitGoals,orderTasks:taskOrder,
+ taskGoal:linkTaskGoal,habitGoals:linkHabitGoals,orderTasks:taskOrder,saveOrder,cancelOrder:()=>render(),
  taskLabels:key=>{
   const t=taskBy(key);
   popup('编辑标签',field('标签','labels',t.labels.join(' '),'text','autofocus placeholder="多个标签用空格分隔"'),f=>{
@@ -41,7 +43,7 @@ function initHold(){
  const reset=()=>{if(session)clearTimeout(session.timer);session=null};
  document.addEventListener('pointerdown',e=>{
   reset();blockNext=false;
-  if(!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if($('.ordering')||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,[contenteditable]'))return;
   const item=holdItem(e.target);if(!item)return;
   session={x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
    reset();blockNext=true;showHold(...item)
