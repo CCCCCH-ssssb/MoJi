@@ -62,7 +62,7 @@ function habitPage(){
  const [a,b]=spanFor(h,day),s=habitStat(h,a,b,rows),daily=habitStat(h,day,day,rows),paused=!!h.pauses.find(p=>!p.to);
  const start=trendFrom(),range=rows.filter(r=>r.date>=start&&r.date<=end);
  const target=cycles[h.cycle]+' '+habitTarget(h),period=h.cycle==='year'?a.slice(0,4)+' 年':h.cycle==='month'?monthName(mon(a)):windowLabel(a,b);
- const controls=btn('pauseHabit',paused?'恢复':'暂停','','pauseBtn',k)+ib('editHabit','pen','编辑习惯',k,'editRule');
+ const controls=ib('habitGoals','target','关联目标',k)+btn('pauseHabit',paused?'恢复':'暂停','','pauseBtn',k)+ib('editHabit','pen','编辑习惯',k,'editRule');
  const hitLabel=h.source==='check'?(daily.value?'撤销':'打卡'):h.source==='count'?'增减':h.source==='value'||isSport(h.source)?'记录':daily.value===null?'记录':'修改';
  fullPage(esc(h.title),trendNav()+`<div class="habitStat"><small>${target} · ${period}</small><strong>${fmtValue(h,s.value)}</strong><div class="periodScore">${s.ok?'已达标':s.value===null?'待记录':'未达标'}${track(h,s)}</div></div>
  ${heatGrid(h,range)}

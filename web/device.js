@@ -30,10 +30,10 @@ function upgrade(raw){
 }
 function configValid(d){
  const a=d.reviewAlerts,c=d.categories;
- return (d.promptTags===undefined||Array.isArray(d.promptTags)&&d.promptTags.every(t=>t&&typeof t.label==='string'&&t.label.trim()&&typeof t.example==='string'&&t.example.trim()&&t.example.length<=4500))&&d.schemaVersion===2&&a&&channelOK(a.channel)&&d.tasks.every(t=>channelOK(t.channel))&&['month','quarter','year'].every(k=>typeof a[k]==='boolean')&&
+ return (d.promptTags===undefined||Array.isArray(d.promptTags)&&d.promptTags.every(t=>t&&typeof t.label==='string'&&t.label.trim()&&typeof t.example==='string'&&t.example.trim()&&t.example.length<=4500))&&d.schemaVersion===2&&a&&channelOK(a.channel)&&['month','quarter','year'].every(k=>typeof a[k]==='boolean')&&
   typeof a.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(a.time)&&Array.isArray(c)&&c.length>0&&
   c.every(t=>t&&typeof t.name==='string'&&t.name.trim()&&typeof t.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(t.color))&&
-  new Set(c.map(t=>t.name)).size===c.length&&d.tasks.every(t=>c.some(a=>a.name===t.tag))
+  new Set(c.map(t=>t.name)).size===c.length
 }
 function readLocal(){
  return native?Rixu.read():localStorage.getItem(localKey)
@@ -77,6 +77,7 @@ function mergeBackup(original,extra){
  }
  for(const row of extra.sleep)if(!out.sleep.some(s=>s.date===row.date))out.sleep.push(row);
  for(const c of extra.categories)if(!out.categories.some(v=>v.name===c.name))out.categories.push(c);
+ out.typeColors={...extra.typeColors,...out.typeColors};
  out.types=[...new Set([...out.types,...extra.types])];
  for(const [k,v] of Object.entries(extra.notes))if(!out.notes[k]?.includes(v))out.notes[k]=[out.notes[k],v].filter(Boolean).join('\n\n');
  if(!valid(out))throw Error('合并校验失败，请检查重复内容');
@@ -105,7 +106,7 @@ function localSize(){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.7.1',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ fullPage('用户中心 · 磨磨唧记 1.8',field('昵称','name',data.name,'text','required maxlength="25"')+`
  ${native?btn('guide','权限引导','settings','guideLink'):''}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
@@ -129,10 +130,9 @@ function csvString(rows){
 function exportTable(k){
  let rows;
  if(k==='tasks'){
-  rows=[['任务ID','所属任务ID','标题','分类','安排日期','开始时间','时长分钟','截止时间','状态','完成时间','目标','重复组','备注','失败时间','失败原因']];
-  for(const t of data.tasks){
-   rows.push([t.id,'',t.title,t.tag,t.date,t.time,t.duration||'',t.due,t.failedAt?'失败':t.done?'已完成':'待办',t.finished,data.goals.find(g=>g.id===t.goal)?.title,t.series,t.memo,t.failedAt,t.reason]);
-   for(const s of t.subs)rows.push([s.id,t.id,s.title,t.tag,t.date,'','','',s.done?'已完成':'待办',s.finished,'','','','',''])
+  rows=[['任务ID','所属任务ID','标题','分类','安排日期','开始时间','时长分钟','截止时间','状态','完成时间','目标','重复组','备注','失败时间','失败原因','标签']];
+  for(const {task:t,parent} of taskTree(data.tasks)){
+   rows.push([t.id,parent?.id||'',t.title,t.tag,t.date,t.time,t.duration||'',t.due,t.failedAt?'失败':t.done?'已完成':'待办',t.finished,data.goals.find(g=>g.id===t.goal)?.title,t.series,t.memo,t.failedAt,t.reason,t.labels.join(' ')])
   }
  }else if(k==='expenses')rows=[['时间','分类','金额（元）','备注'],...data.expenses.map(e=>[e.at,e.type,(e.cents/100).toFixed(2),e.memo])];
  else if(k==='pages')rows=[['记事本','标题','正文','更新时间'],...data.pages.filter(p=>!p.locked).map(p=>[bookBy(p.book).name,p.title,p.body,p.updated])];
@@ -148,11 +148,11 @@ function reports(){
 }
 
 function tagLine(item,index){
- const used=item&&data.tasks.some(t=>t.tag===item.name);
+ const used=item&&[...taskTree(data.tasks)].filter(({task})=>task.tag===item.name).length;
  return `<div class="tagline" data-index="${index}">
  <input type="color" aria-label="分类颜色" value="${item?.color||tagDefaults[modal.querySelectorAll('.tagline').length%6]}">
  <input type="text" placeholder="分类名称" aria-label="分类名称" maxlength="24" value="${esc(item?.name||'')}" required>
- ${used?'<small>'+data.tasks.filter(t=>t.tag===item.name).length+' 项</small>':ib('dropTag','close','移除分类',String(index))}</div>`
+ ${used?'<small>'+used+' 项</small>':ib('dropTag','close','移除分类',String(index))}</div>`
 }
 function tagManager(){
  popup('管理任务分类','<p class="hint">点色块换色。改名会更新历史任务和复盘，已使用的分类不能直接删除。</p><div id="taglines">'+data.categories.map(tagLine).join('')+'</div>'+btn('newTag','新增分类','plus','textbtn'),()=>{
@@ -163,7 +163,7 @@ function tagManager(){
    categories.push({name,color:c.value})
   }
   if(!categories.length||new Set(categories.map(c=>c.name)).size!==categories.length)throw Error('请保留至少一种分类，名称不能重复');
-  return change(d=>{d.categories=categories;for(const t of d.tasks)t.tag=names.get(t.tag)},'任务分类已更新')
+  return change(d=>{d.categories=categories;for(const {task} of taskTree(d.tasks))task.tag=names.get(task.tag)},'任务分类已更新')
  });
  $('#taglines').onclick=e=>{const del=e.target.closest('[data-act=dropTag]');if(del){e.stopPropagation();del.closest('.tagline').remove()}}
 }

@@ -7,7 +7,6 @@ function periodNotice(){
  const a=data.reviewAlerts,n=+m.slice(-2),keys=[a.month&&m,a.quarter&&n%3===0&&quarterOf(m),a.year&&n===12&&m.slice(0,4)].filter(k=>k&&!data.notes[k]?.trim());
  return keys.length?'<div class="endNotice">'+ic('bell',17)+'<span>待复盘</span>'+keys.map(k=>btn('reviewNow',isQuarter(k)?k.slice(-2):k.length===4?k+' 年':n+' 月','','smallbtn',k)).join('')+'</div>':''
 }
-const shade=i=>colors[i]||'hsl('+((i*137+37)%360)+' 42% 50%)';
 function healthValid(d,unique,date){
  return Array.isArray(d.health)&&d.health.every(h=>h&&unique(h.id)&&['food','exercise'].includes(h.kind)&&typeof h.title==='string'&&h.title.trim()&&h.title.length<=120&&typeof h.memo==='string'&&typeof h.estimated==='boolean'&&typeof h.at==='string'&&/^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(h.at)&&date(h.at.slice(0,10))&&Number.isFinite(h.kcal)&&h.kcal>=0&&h.kcal<=50000&&Number.isInteger(h.minutes)&&h.minutes>=0&&h.minutes<=1440)
 }

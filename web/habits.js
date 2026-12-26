@@ -66,8 +66,8 @@ function goalSources(){
 function sourceUnit(k){const [mode,id]=k.split(':');return mode==='ok'?cycles[habitBy(id).cycle].slice(1):mode==='sum'?habitBy(id).unit:'次'}
 function sourcedProgress(g){
  const [a,b]=periodBounds(g.period),[mode,id]=g.source.split(':'),h=habitBy(id);
- const total=!h?exerciseRows(mode).filter(r=>inPeriod(r.at,g.period)).length:mode==='sum'?round2(habitRows(h).filter(r=>r.date>=a&&r.date<=b).reduce((s,r)=>s+r.value,0)):historyOf(h,a,b).filter(r=>r.ok).length;
- return [total,g.target,Math.min(100,Math.floor(total/g.target*100))]
+ const total=!h?exerciseRows(mode).filter(r=>inPeriod(r.at,g.period)).length:mode==='sum'?round2(habitRows(h).filter(r=>r.date>=a&&r.date<=b).reduce((s,r)=>s+r.value,0)):habitContribution(h,g).hits;
+ return goalResult(total,g.target)
 }
 function reviewHabits(k){
  const [a,b]=periodBounds(k),end=b<today()?b:today();
@@ -201,7 +201,7 @@ Object.assign(handlers,{
   if(p)p.to=today();else h.pauses.push({from:today(),to:''})
  },'已更新习惯'),
  delHabit:k=>{
-  if(data.goals.some(g=>g.source?.endsWith(':'+k)))return toast('请先在目标中解除关联');
+  if(data.goals.some(g=>g.source?.endsWith(':'+k)||g.habitIds?.includes(k)))return toast('请先解除目标关联');
   popup('删除习惯','同时删除此习惯的手动打卡。运动、睡眠原始记录会保留。',()=>change(d=>{d.habits=d.habits.filter(h=>h.id!==k);d.logs=d.logs.filter(r=>r.habit!==k)},'已删除'),'确认删除')
  },
  reflect:k=>{const g=data.goals.find(g=>g.id===k);popup(esc(g.title),area('目标复盘', 'content',g.reflection||'','哪里有进展？接下来想怎么做？'),f=>change(d=>d.goals.find(g=>g.id===k).reflection=f.content,'复盘已保存'))},

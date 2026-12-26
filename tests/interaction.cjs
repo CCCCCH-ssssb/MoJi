@@ -10,7 +10,7 @@ w.HTMLElement.prototype.scrollIntoView=w.scrollTo=()=>{};
 w.HTMLDialogElement.prototype.show=w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
 w.HTMLDialogElement.prototype.close=function(){this.open=false};
 const src=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>web(m[1])).join('\n');
-w.eval(src+'\nwindow.test={heatValues,heatScale,guideReturned,habitStat,progress,habitRows,activeDay,historyOf,nightClock,spanFor,noteResult,lockNotes,holdItem,get data(){return data},stageActions,upgrade,contextFor,spendingBars,mergeBackup,nearestPending,importBackup,agentReply,periodNotice,valid,showAgent,handlers,today}');
+w.eval(src+'\nwindow.test={showHold,taskBy,habitContribution,eventsOn,heatValues,heatScale,guideReturned,habitStat,progress,habitRows,activeDay,historyOf,nightClock,spanFor,noteResult,lockNotes,holdItem,get data(){return data},stageActions,upgrade,contextFor,spendingBars,mergeBackup,nearestPending,importBackup,agentReply,periodNotice,valid,showAgent,handlers,today}');
 const t=w.test,d=w.document,$=x=>d.querySelector(x),all=x=>Array.from(d.querySelectorAll(x));
 const click=async(a,k='',prefix='')=>{const el=$(prefix+'[data-act="'+a+'"]'+(k?'[data-id="'+k+'"]':''));assert.ok(el,a+' '+k+' | '+$('#toast').textContent);el.click();await Promise.resolve();await Promise.resolve()};
 const form=()=>$('#editor').elements;
@@ -176,6 +176,76 @@ const check=async()=>{
  assert.deepEqual(order,['notification']);notify=true;t.guideReturned();
  assert.deepEqual(order,['notification','alarm']);exact=true;t.guideReturned();
  assert.deepEqual(order,['notification','alarm','usage']);rest=2;t.guideReturned();assert.ok(!$('#modal').open);
+ await checkV18();
  console.log('Passed forms, charts, migration, AI staging and navigation');w.close()
 };
+// 在真实表单上验证分层统计、独立子任务编辑及分类配色的保存链路。
+async function checkV18(){
+ await page('board');
+ const today=t.today();
+ const addGoal=async(kind,title,parent)=>{
+  t.handlers.addGoal(kind);fill('title',title);
+  if(parent)fill('parent',parent);
+  await save();return t.data.goals.at(-1).id
+ };
+ const year=await addGoal('year','年度计划');
+ const quarter=await addGoal('quarter','季度计划',year);
+ const month=await addGoal('month','月度计划',quarter);
+ const direct=await addGoal('month','直接计入年度',year);
+ const pct=k=>t.progress(t.data.goals.find(g=>g.id===k))[2];
+ await page('board');
+ const addTask=async(title,parent)=>{
+  if(parent)await click('subAdd',parent);
+  else await click('new','','.bottom ');
+  assert.equal(form().title.tagName,'TEXTAREA');
+  fill('title',title);fill('labels','#重点，测试 重点');
+  if(parent){fill('time','15:00');fill('remind','start');fill('goal',month)}
+  await save();
+  return (parent?t.taskBy(parent).subs:t.data.tasks).at(-1).id
+ };
+ const root=await addTask('多行\n任务');
+ const sub=await addTask('子任务',root);
+ const leaf=await addTask('孙任务',sub);
+ await click('editTask',leaf);assert.equal(form().title.value,'孙任务');fill('memo','独立备注');await save();
+ await click('editTask',root);fill('title','主任务');await save();
+ assert.equal(t.taskBy(leaf).memo,'独立备注');
+ assert.equal(t.taskBy(leaf).labels.join(','),'重点,测试');
+ assert.ok(t.eventsOn(today).some(e=>e.t.id===leaf));
+ t.showHold('task',root);await click('taskGoal');fill('goal',month);await save();
+ await click('toggle',leaf);assert.equal(pct(month),0);
+ await click('toggle',root);
+ assert.equal(t.taskBy(sub).done,false);assert.equal(t.taskBy(leaf).done,true);
+ assert.ok(!t.eventsOn(today).some(e=>e.t.id===leaf));
+ assert.equal(pct(month),100);assert.equal(pct(quarter),100);assert.equal(pct(year),50);
+ const copy=t.upgrade(w.JSON.parse(raw));assert.equal(copy.tasks.at(-1).subs[0].subs[0].memo,'独立备注');
+ copy.goals.find(g=>g.id===quarter).parent=month;assert.equal(t.valid(copy),false);
+ await click('filter','done');await click('toggle',root);
+ assert.equal(t.taskBy(leaf).done,true);assert.equal(pct(year),0);
+ await click('filter','todo');
+ const next=await addTask('排序演示');
+ t.showHold('task',root);await click('orderTasks');
+ const key=$('[data-key="'+next+'"] button');
+ key.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+ await save();assert.ok(t.taskBy(next).rank<t.taskBy(root).rank);
+ t.showHold('task',sub);await click('taskLabels');fill('labels','嵌套');await save();
+ assert.equal(t.taskBy(sub).labels[0],'嵌套');
+ await page('health');t.handlers.addHabit();fill('title','一次打卡');fill('end',today);await save();
+ const habit=t.data.habits.at(-1).id;
+ t.showHold('habit',habit);await click('habitGoals');$('input[value="'+direct+'"]').click();await save();
+ await click('habitHit',habit);assert.equal(pct(direct),100);assert.equal(pct(year),50);
+ await click('habitHit',habit);assert.equal(pct(year),0);
+ await page('expense');await click('billTypes');
+ const name=$('.typeedit input[type=text]'),hue=$('.colorPicker input[type=range]');
+ name.value='日常三餐';hue.value='235.7';hue.dispatchEvent(new w.Event('input'));
+ const color=$('.colorPicker input[type=color]').value;
+ await save();assert.equal(t.data.typeColors['日常三餐'],color);
+ assert.equal(t.data.expenses[0].type,'日常三餐');
+ assert.equal($('.coin').style.getPropertyValue('--accent'),color);
+ await click('plot');
+ const selectedColor=$('.legendRow i').style.background;
+ assert.ok(selectedColor);assert.equal(selectedColor,$('.col i').style.background);
+ await click('close');
+ assert.ok(t.valid(t.upgrade(w.JSON.parse(raw))));
+ console.log('Passed v1.8 goal hierarchy, recursive tasks, ordering, habit links and colors')
+}
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});

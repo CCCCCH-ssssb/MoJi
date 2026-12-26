@@ -1,12 +1,12 @@
 'use strict';
 // This registry is shared by the capability picker, prompt and write validator.
 const skills={
- task:{label:'任务与日历',example:'明晚 9 点跑步 30 分钟，提前 10 分钟提醒',table:'tasks',fields:'title,date,time,duration,tag,due,remind,lead,channel,memo,goal,subs,status,reason,gap,end,repeat,days',help:'时间 HH:mm，duration 分钟，due 为完整时间。remind 为 start/due 或空，lead 为 0/10/30/60/1440 分钟。channel=message（默认）/ring/email。goal 为目标 ID。subs 是 [{title,done}]；编辑时按标题合并。status=todo/done/failed，失败必须有 reason。新增可 repeat=daily/weekly/weekday/monthly/custom/interval，days 是周一0到周日6，gap 指中间空几天，end 含当天。'},
+ task:{label:'任务与日历',example:'明晚 9 点跑步 30 分钟，提前 10 分钟提醒',table:'tasks',fields:'title,date,time,duration,tag,labels,due,remind,lead,channel,memo,goal,subs,status,reason,gap,end,repeat,days',help:'时间 HH:mm，duration 分钟，due 为完整时间。remind 为 start/due 或空，lead 为 0/10/30/60/1440 分钟。channel=message（默认）/ring/email。goal 为目标 ID。labels 为标签字符串数组。仅主任务参与统计。subs 是 [{title,done}]；编辑时按标题合并。status=todo/done/failed，失败必须有 reason。新增可 repeat=daily/weekly/weekday/monthly/custom/interval，days 是周一0到周日6，gap 指中间空几天，end 含当天。'},
  expense:{label:'开销与趋势',example:'午餐 32 元，地铁 6 元，分开记',table:'expenses',fields:'type,amount,at,memo',help:'amount 为元，type 为分类名。金额必须明确，多笔分开，合计不重复记账。'},
  health:{label:'饮食与运动',example:'快走 40 分钟，估算运动消耗并记录',table:'health',fields:'kind,title,kcal,minutes,estimated,at,memo',help:'kind=food/exercise，kcal 是总千卡数，minutes 是运动分钟。用户未给热量时可估算并填 estimated=true，备注列出份量或强度假设和不确定性。照片按可见份量合为一餐，运动仅估算本次活动，无法辨认时追问。'},
  habit:{label:'习惯打卡',example:'今天英语学习记 25 分钟',fields:'title,date,value,memo',help:'需要打卡内容时提供 memo。title 填已建手动习惯的完整名称，date 默认今天，打卡用 1，限时打卡用 HH:mm，累计或测量用原单位数值。睡眠与运动请直接记健康数据，不再打卡。'},
  sleep:{label:'睡眠记录',example:'昨晚 23:45 入睡，今天 7:30 醒来，帮我记录',fields:'start,end',help:'入睡和醒来都用完整时间，跨午夜按醒来日归档。仅记录明确提供的时段。'},
- goal:{label:'目标与进度',example:'创建今年读 12 本书的数值目标',table:'goals',fields:'title,period,mode,target,unit,value,add,parent,memo',help:'period 为 YYYY、YYYY-Q1 至 Q4 或 YYYY-MM。mode=number/tasks，年度还可 sum/children。已有数值目标用 add 增量；parent 为年度目标 ID。'},
+ goal:{label:'目标与进度',example:'创建今年读 12 本书的数值目标',table:'goals',fields:'title,period,mode,target,unit,value,add,parent,memo',help:'period 为 YYYY、YYYY-Q1 至 Q4 或 YYYY-MM。mode=number/tasks，年度和季度还可 sum/children。已有数值目标用 add 增量；月目标的 parent 可为所属季度或年度目标 ID，季目标可关联同年年度目标。'},
  note:{label:'小记与复盘',example:'给今天的小记加一句：少一点准备，多一点兑现。',fields:'period,text',help:'period=YYYY-MM-DD/YYYY-MM/YYYY-Q1 至 Q4/YYYY，仅追加正文。分析复盘只有用户要求保存才追加。'},
  category:{label:'新增分类',example:'新增一个深绿色的「阅读」任务分类',fields:'kind,title,color',help:'kind=task/expense，color=#RRGGBB。'},
  paper:{label:'普通笔记',example:'在灵感记事本新建一篇笔记，标题是旅行计划，内容是去海南拍照',table:'pages',fields:'bookName,title,body',help:'只能写普通笔记，不可处理私密笔记。bookName 填记事本名称，body 为正文。'},
@@ -25,9 +25,10 @@ function onlyKeys(obj,allowed){
  if(!obj||typeof obj!=='object'||Array.isArray(obj)||Object.keys(obj).some(k=>!allowed.includes(k)))throw Error('助手返回了未支持的字段，请重新描述')
 }
 function taskChanges(d,a,old){
- const t=old||{...baseTask(),id:id(),date:today(),title:'',time:'',goal:'',series:'',tag:d.categories[0].name,memo:'',done:false};
+ const t=old||{...baseTask(),labels:[],id:id(),date:today(),title:'',time:'',goal:'',series:'',tag:d.categories[0].name,memo:'',done:false};
  if(!old&&!a.tag)t.tag=mainTag();
  for(const k of ['date','time','duration','tag','due','remind','lead','channel','memo','goal'])if(a[k]!=null)t[k]=a[k];
+ if(a.labels!=null)t.labels=parseLabels(a.labels.join(' '));
  if(t.remind&&a.channel)checkChannel(t.channel);
  t.title=aiText(a.title??t.title);
  if(!d.categories.some(c=>c.name===t.tag))d.categories.push({name:aiText(t.tag,24),color:'#40866c'});
@@ -43,8 +44,8 @@ function taskChanges(d,a,old){
    const row=typeof item==='string'?{title:item}:item;onlyKeys(row,['title','done']);
    const title=aiText(row.title);
    let sub=t.subs.find(s=>s.title===title);
-   if(!sub){sub={id:id(),title,done:false,finished:''};t.subs.push(sub)}
-   if(typeof row.done==='boolean'&&row.done!==sub.done)flip(sub)
+   if(!sub){sub=normalizeTask({id:id(),title,done:false},t);t.subs.push(sub)}
+   if(typeof row.done==='boolean'&&row.done!==sub.done){sub.failedAt=sub.reason='';flip(sub)}
   }
  }
  const repeat=a.repeat||(a.gap!=null?'interval':'once');
@@ -56,7 +57,7 @@ function taskChanges(d,a,old){
  for(let i=0;i<=365;i++){
   const date=offset(t.date,i);if(date>a.end)break;
   if(i%(gap+1)||repeat==='weekly'&&i%7||repeat==='monthly'&&+date.slice(-2)!==Math.min(+t.date.slice(-2),+monthEnd(mon(date)).slice(-2))||repeat==='weekday'&&weekday(date)>4||repeat==='custom'&&!a.days?.includes(weekday(date)))continue;
-  d.tasks.push({...t,id:id(),date,series,due:t.due?offset(t.due.slice(0,10),i)+t.due.slice(10):'',goal:goal&&inPeriod(date,goal.period)?goal.id:'',subs:t.subs.map(s=>({...s,id:id()}))});count++
+  d.tasks.push({...t,id:id(),date,series,due:t.due?offset(t.due.slice(0,10),i)+t.due.slice(10):'',goal:goal&&inPeriod(date,goal.period)?goal.id:'',subs:t.subs.map(s=>({...s,date,id:id()}))});count++
  }
  if(!count)throw Error('没有生成有效日期');
  return count
@@ -76,7 +77,7 @@ function stageActions(actions,allowed){
   const before=old?JSON.parse(JSON.stringify(old)):null;
   let item=old||{id:id()},count=1,detail='';
   if(a.remove){
-   if(a.skill==='goal'&&(d.tasks.some(t=>t.goal===a.id)||d.goals.some(g=>g.parent===a.id)))throw Error('此目标有关联内容，请到目标页手动处理');
+   if(a.skill==='goal'&&([...taskTree(d.tasks)].some(({task})=>task.goal===a.id)||d.goals.some(g=>g.parent===a.id)))throw Error('此目标有关联内容，请到目标页手动处理');
    list.splice(list.indexOf(old),1)
   }else if(a.skill==='habit'){
    const matches=d.habits.filter(h=>h.title===a.title);
@@ -138,7 +139,7 @@ function stageActions(actions,allowed){
    if(!old)list.push(item)
   }
   generated+=count;if(generated>366)throw Error('单次最多生成 366 条记录');
-  const describe=x=>x?[x.title,x.body,x.date,x.time,x.duration?x.duration+' 分钟':'',x.at,x.type,x.cents?yuan(x.cents):'',x.kind==='food'?'饮食':x.kind==='exercise'?'运动':'',x.kcal!=null?(x.estimated?'约 ':'')+x.kcal+' 千卡':'',x.minutes?x.minutes+' 分钟':'',x.period,x.mode,x.mode?x.value+' / '+x.target+' '+x.unit:'',x.parent?d.goals.find(g=>g.id===x.parent)?.title:'',x.tag,x.goal?d.goals.find(g=>g.id===x.goal)?.title:'',x.due?'截止 '+x.due:'',x.remind?(x.remind==='start'?'开始':'截止')+'前 '+x.lead+' 分钟'+({email:'邮件',ring:'铃声',message:'消息'}[x.channel]||'消息')+'提醒':'',x.subs?.map(v=>(v.done?'✓ ':'○ ')+v.title).join('，'),x.failedAt?'失败：'+x.reason:x.done?'已完成':x.subs?'待办':'',x.memo].filter(Boolean).join(' · '):'';
+  const describe=x=>x?[x.title,x.body,x.date,x.time,x.duration?x.duration+' 分钟':'',x.at,x.type,x.cents?yuan(x.cents):'',x.kind==='food'?'饮食':x.kind==='exercise'?'运动':'',x.kcal!=null?(x.estimated?'约 ':'')+x.kcal+' 千卡':'',x.minutes?x.minutes+' 分钟':'',x.period,x.mode,x.mode?x.value+' / '+x.target+' '+x.unit:'',x.parent?d.goals.find(g=>g.id===x.parent)?.title:'',x.tag,x.labels?.map(l=>'#'+l).join(' '),x.goal?d.goals.find(g=>g.id===x.goal)?.title:'',x.due?'截止 '+x.due:'',x.remind?(x.remind==='start'?'开始':'截止')+'前 '+x.lead+' 分钟'+({email:'邮件',ring:'铃声',message:'消息'}[x.channel]||'消息')+'提醒':'',x.subs?.map(v=>(v.done?'✓ ':'○ ')+v.title).join('，'),x.failedAt?'失败：'+x.reason:x.done?'已完成':x.subs?'待办':'',x.memo].filter(Boolean).join(' · '):'';
   preview.push({heading:(a.remove?'删除':old?'修改':a.skill==='note'?'追加':'新增')+' · '+s.label,detail:[describe(before),!a.remove&&describe(item),detail].filter(Boolean).join('\n→ '),remove:a.remove})
  }
  if(!valid(d))throw Error('数据未通过磨磨唧记校验，请核对日期、分类、数值或目标关联。未保存。');

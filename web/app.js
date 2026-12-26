@@ -20,7 +20,7 @@ const paths={
 const ic=(k,n=20)=>`<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k==='more'?3.5:1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0'), dateStr=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-'), dt=s=>new Date(s+'T12:00:00'), today=()=>dateTime().slice(0,10), mon=d=>d.slice(0,7), offset=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return dateStr(d)},moved=(s,n)=>{let d=dt(s);d.setDate(1);d.setMonth(d.getMonth()+n);return dateStr(d)},weekday=s=>(dt(s).getDay()+6)%7, startWeek=s=>offset(s,-weekday(s)), zhDays='一二三四五六日', dateName=s=>+s.slice(5,7)+'月'+ +s.slice(-2)+'日',monthName=m=>m.slice(0,4)+'年 '+ +m.slice(5,7)+'月', id=()=>Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(36)).join(''),monthEnd=m=>offset(moved(m+'-01',1),-1);
-const blank=()=>({schemaVersion:2,promptTags:undefined,habits:[],logs:[],sleep:[],health:[],books:[],pages:[],categories:defaultTags(),reviewAlerts:defaultAlerts(),name:'CH',tasks:[],goals:[],notes:{},expenses:[],types:[...moneyTypes]}), colors=['#27846d','#e09a49','#8881c5','#5288b5','#ce7975','#78994d'];
+const blank=()=>({schemaVersion:2,promptTags:undefined,habits:[],logs:[],sleep:[],health:[],books:[],pages:[],categories:defaultTags(),reviewAlerts:defaultAlerts(),name:'CH',tasks:[],goals:[],notes:{},expenses:[],types:[...moneyTypes],typeColors:{}}), colors=['#27846d','#e09a49','#8881c5','#5288b5','#ce7975','#78994d'];
 let data=blank(),selected=today(),mini=mon(selected),page='board',filter='todo',scope='month',view='week',saving=false,panelMonth=mon(selected),signed=false,toastTimer;
 const statusToast=$('#toast');
 function toast(msg){const el=statusToast;(modal.open?modal:document.body).append(el);el.textContent=msg;el.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('on'),2700)}
@@ -29,17 +29,6 @@ function ib(action,icon,title,arg='',cls=''){return `<button type="button" aria-
 function tasksAt(s){return data.tasks.filter(t=>t.date===s)}
 function stats(items){const done=items.filter(t=>t.done).length;return [done,items.length,items.length?Math.min(done===items.length?100:99,Math.round(100*done/items.length)):0]}
 function meter(n,c='var(--pine)'){return `<div class="meter"><i style="width:${Math.min(n,100)}%;background:${c}"></i></div>`}
-const aggregates=g=>['children','sum'].includes(g.mode);
-function progress(g){
- if(g.mode==='number'&&g.source)return sourcedProgress(g);
- if(g.mode==='sum'){
-  const total=data.goals.filter(h=>h.parent===g.id).reduce((v,h)=>v+Math.round(progress(h)[0]*100),0)/100;
-  return [total,g.target,Math.min(100,Math.floor(total/g.target*100))];
- }
- if(g.mode==='tasks')return stats(data.tasks.filter(t=>t.goal===g.id&&inPeriod(t.date,g.period)));
- if(g.mode==='children')return stats(data.goals.filter(h=>h.parent===g.id).map(h=>{let [v,t]=progress(h);return {done:t>0&&v>=t}}));
- return [g.value,g.target,Math.min(100,Math.floor(g.value/g.target*100))];
-}
 function monthGrid(m,full=false){
  const first=startWeek(m+'-01'),days=Array.from({length:42},(_,i)=>offset(first,i));
  return `<div class="monthgrid ${full?'full':''}">${[...zhDays].map(d=>'<span>'+d+'</span>').join('')}${days.map(d=>{
@@ -59,7 +48,7 @@ const sortT=(a,b)=>(a.date+(a.time||'00:00')).localeCompare(b.date+(b.time||'00:
 function empty(t,k='leaf'){return `<div class="empty">${ic(k,29)}<p>${t}</p></div>`}
 function goalRow(g,compact=false){
  const [v,t,p]=progress(g),unit=['number','sum'].includes(g.mode)?g.unit:'项',color=colors[g.c],parent=data.goals.find(a=>a.id===g.parent);
- return `<div data-goal="${g.id}" class="goalrow" style="--accent:${color}"><button data-act="editGoal" data-id="${g.id}" class="goalbody"><div class="between"><strong><i></i>${esc(g.title)}</strong><b>${p}%</b></div>${meter(p,color)}<div class="meta">${v} / ${t} ${esc(unit)}${g.source?' · 自动统计':parent?' · '+esc(parent.title):g.mode==='sum'?' · 月度累计':g.mode==='children'?' · 月度目标':g.mode==='tasks'?' · 关联任务':''}</div></button>${compact?'':g.source?ib('sourceView','right','查看来源',g.id):g.mode==='number'?ib('increase','plus','记录进度',g.id,'roundplus'):ib('linked','right','查看关联内容',g.id)}</div>`
+ return `<div data-goal="${g.id}" class="goalrow" style="--accent:${color}"><button data-act="editGoal" data-id="${g.id}" class="goalbody"><div class="between"><strong><i></i>${esc(g.title)}</strong><b>${p}%</b></div>${meter(p,color)}<div class="meta">${round2(v)} / ${t} ${esc(unit)}${parent?' · '+esc(parent.title):g.source?' · 自动统计':g.mode==='sum'?' · 数值累计':g.mode==='children'?' · 下级达成':' · 综合进度'}</div></button>${compact?'':g.source?ib('sourceView','right','查看来源',g.id):g.mode==='number'?ib('increase','plus','记录进度',g.id,'roundplus'):ib('linked','right','查看关联内容',g.id)}</div>`
 }
 function monthlyStrip(){
  const m=mon(selected),list=data.goals.filter(g=>g.period===m),n=list.length;
@@ -133,65 +122,18 @@ function field(label,name,value='',type='text',opts=''){return `<label>${label}<
 function area(label,name,value,placeholder=''){return `<label>${label}<textarea name="${name}" maxlength="12000" placeholder="${esc(placeholder)}">${esc(value)}</textarea></label>`}
 function select(label,name,items,value){return `<label>${label}<select name="${name}">${items.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===value?'selected':'')+'>'+esc(l)+'</option>').join('')}</select></label>`}
 function validateTitle(v){if(!v.trim())throw Error('请填写名称');return v.trim()}
-function goalForm(g=null,kind=scope){
- const year=g?g.period.length===4:kind==='year',quarter=g?isQuarter(g.period):kind==='quarter',period=g?.period||(year?panelMonth.slice(0,4):quarter?quarterOf(panelMonth):panelMonth);
- const modes=[['tasks','按关联任务完成比例'],['number','数值 · 手动或自动统计'],...(year?[['children','按达成的月度目标比例'],['sum','累加月度实际数值']]:[])];
- const parents=m=>[['','不关联'],...data.goals.filter(x=>x.period===m.slice(0,4)).map(x=>[x.id,x.title])];
- popup(g?'编辑目标':year?'新建年度目标':quarter?'新建季度目标':'新建月度目标',field('目标名称','title',g?.title,'text','required maxlength="100" placeholder="想达成什么？" autofocus')+
- (quarter?field('季度','period',period,'text','readonly'):field(year?'年份':'月份','period',period,year?'number':'month',g?'readonly':year?'required min="1900" max="2200"':'required min="1900-01" max="2200-12"'))+
- (!year&&!quarter?select('所属年度目标','parent',parents(period),g?.parent||'')+'<p class="hint">年度目标采用月度汇总时，进度会自动更新。</p>':'')+
- select('进度方式','mode',modes,g?.mode||'tasks')+'<div id="numbers">'+select("数据来源","source",goalSources(),g?.source||"")+'<div class="pair">'+field('目标值','target',g?.target||10,'number','min="0.01" step="0.01" max="1000000000"')+field('当前值','value',g?.value||0,'number','min="0" step="0.01" max="1000000000"')+'</div>'+field('单位','unit',g?.unit||'次','text','maxlength="12"')+'</div><p class="hint" id="modehint"></p>'+
- '<div><span class="label">颜色</span><div class="swatches">'+colors.map((c,i)=>'<label><input type="radio" name="c" value="'+i+'" '+(i===(g?.c??0)?'checked':'')+'><span style="background:'+c+'">'+ic('check',16)+'</span></label>').join('')+'</div></div>'+area('说明','memo',g?.memo||'','可选，例如完成标准'),async f=>{
- const next={id:g?.id||id(),title:validateTitle(f.title),period:f.period,source:f.mode==='number'?f.source:'',parent:f.parent||'',target:Number(f.target)||10,value:Number(f.value)||0,mode:f.mode,unit:f.unit||'次',c:Number(f.c),memo:f.memo};
- if(next.parent&&data.goals.some(h=>h.id===next.parent&&h.mode==='sum'&&h.unit!==next.unit))throw Error('请使用与年度目标一致的单位');
- if(next.mode==='sum'&&data.goals.some(h=>h.parent===next.id&&(h.mode!=='number'||h.unit!==next.unit)))throw Error('请先把关联月度目标全部设为手动数值，且单位与年度目标一致');
- if(g&&aggregates(next)&&data.tasks.some(t=>t.goal===g.id))throw Error('请先解除直接关联的任务，再切换为按月汇总');
- await change(d=>{if(g)Object.assign(d.goals.find(x=>x.id===g.id),next);else d.goals.push(next)},'目标已保存',()=>{panelMonth=year?next.period+panelMonth.slice(4):quarter?mon(periodBounds(next.period)[0]):next.period;scope=year?'year':quarter?'quarter':'month';page='goal'});
- },'保存',g?btn('delGoal','删除','','danger',g.id):'');
- const form=$('#editor').elements;
- const show=()=>{
-  const parent=data.goals.find(h=>h.id===form.parent?.value);
-  const grouped=parent?.mode==='sum';
-  if(grouped){form.mode.value='number';form.unit.value=parent.unit;if(form.source.value&&sourceUnit(form.source.value)!==parent.unit)form.source.value=''}
-  form.mode.options[0].disabled=grouped;
-  form.unit.readOnly=grouped;
-  const mode=form.mode.value,numeric=mode==='number'||mode==='sum';
-  $('#numbers').hidden=!numeric;
-  form.unit.disabled=form.target.disabled=!numeric;
-  form.source.parentElement.hidden=mode!=='number';
-  const auto=mode==='number'&&form.source.value;
-  form.value.parentElement.hidden=form.value.disabled=mode!=='number'||!!auto;
-  form.unit.readOnly=grouped||!!auto;
-  if(auto)form.unit.value=sourceUnit(auto);
-
-  form.target.required=numeric;
-  form.unit.required=numeric;
-  $('#modehint').textContent=grouped?'按年度目标的单位记录，当前值会计入全年累计。':{
-   tasks:'已勾选任务数 ÷ 关联任务数。没有关联任务时为 0%。',
-   children:'达成的月度目标数 ÷ 全部关联月度目标数。',
-   sum:'累加关联月度目标的当前值，再除以年度目标值。单位须一致，超额部分也计入全年。',
-   number:auto?'自动统计本期实际记录，修改原始记录会同步更新。':'用「＋」累加进度，也可以直接修改当前值。'
-  }[mode];
- };
- if(!year&&!quarter){
-  form.period.onchange=()=>{form.parent.innerHTML=parents(form.period.value).map(([k,l])=>'<option value="'+k+'">'+esc(l)+'</option>').join('');show()};
-  form.parent.onchange=show;
- }
- form.source.onchange=form.mode.onchange=show;show();
-}
-
 function noteForm(k){
  popup(prettyPeriod(k)+(k.length===10?' · 小记':' · 复盘'),area('内容','content',data.notes[k]||'','这段时间有什么收获？接下来想改变什么？')+'<p class="hint">保存空白内容可移除这条手记。</p>',f=>change(d=>{if(f.content.trim())d.notes[k]=f.content.trim();else delete d.notes[k]},'手记已更新'));$('textarea').focus();
 }
 function search(){
- popup('搜索任务',field('按名称、分类或备注搜索','q','','search','autofocus placeholder="输入关键词"')+'<div id="results"></div>');
- const q=$('input[name=q]');q.oninput=()=>{const x=q.value.toLowerCase().trim();$('#results').innerHTML=data.tasks.filter(t=>[t.title,t.tag,t.memo,t.reason,t.date,...t.subs.map(s=>s.title)].join(' ').toLowerCase().includes(x)).sort(sortT).reverse().map(t=>taskRow(t,true)).join('')||empty('没有找到任务','search')};q.oninput()
+ popup('搜索任务',field('按名称、标签、分类或备注搜索','q','','search','autofocus placeholder="输入关键词"')+'<div id="results"></div>');
+ const q=$('input[name=q]');q.oninput=()=>{const x=q.value.toLowerCase().trim();$('#results').innerHTML=[...taskTree(data.tasks)].map(row=>row.task).filter(t=>[t.title,t.tag,t.memo,t.reason,t.date,...t.labels.map(x=>'#'+x)].join(' ').toLowerCase().includes(x)).sort(sortT).reverse().map(t=>taskRow(t,true)).join('')||empty('没有找到任务','search')};q.oninput()
 }
 function valid(d){
  const str=x=>typeof x==='string', s=x=>str(x)&&/^[a-zA-Z0-9_-]{1,80}$/.test(x),date=x=>str(x)&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&dateStr(dt(x))===x,pk=x=>str(x)&&[4,7].includes(x.length)&&date(x+(x.length===4?'-01-01':'-01'));
  if(!d||!str(d.name)||!Array.isArray(d.tasks)||!Array.isArray(d.goals)||!d.notes||Object.getPrototypeOf(d.notes)!==Object.prototype)return false;
  const ids=new Set(),unique=k=>s(k)&&!ids.has(k)&&ids.add(k);
- return habitValid(d,unique,date)&&configValid(d)&&validSleep(d.sleep,date)&&booksValid(d,unique,date)&&healthValid(d,unique,date)&&extraValid(d,unique,date)&&d.goals.every(g=>g&&unique(g.id)&&(pk(g.period)||isQuarter(g.period))&&str(g.title)&&str(g.memo)&&str(g.parent)&&str(g.unit)&&Number.isFinite(g.target)&&g.target>0&&Number.isFinite(g.value)&&g.value>=0&&Number.isInteger(g.c)&&!!colors[g.c]&&['tasks','number','children','sum'].includes(g.mode)&&(!aggregates(g)||g.period.length===4)&&(!g.parent||g.period.length===7&&!isQuarter(g.period)&&d.goals.some(a=>a.id===g.parent&&a.period===g.period.slice(0,4)&&(a.mode!=='sum'||g.mode==='number'&&a.unit===g.unit))))&&d.tasks.every(t=>t&&unique(t.id)&&date(t.date)&&[t.title,t.time,t.tag,t.memo,t.goal,t.series].every(str)&&(!t.time||/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))&&typeof t.done==='boolean'&&(!t.goal||d.goals.some(g=>g.id===t.goal&&!aggregates(g)&&inPeriod(t.date,g.period))))&&Object.entries(d.notes).every(([k,v])=>(date(k)||pk(k)||isQuarter(k))&&str(v));
+ return habitValid(d,unique,date)&&configValid(d)&&validSleep(d.sleep,date)&&booksValid(d,unique,date)&&healthValid(d,unique,date)&&extraValid(d,unique,date)&&validGoals(d,unique,pk)&&Object.entries(d.notes).every(([k,v])=>(date(k)||pk(k)||isQuarter(k))&&str(v));
 }
 function pick(d){selected=d;mini=mon(d);panelMonth=mini}
 const handlers={
@@ -219,14 +161,16 @@ const handlers={
    input.type==='month'?mon(today()):input.type==='number'?today().slice(0,4):today();
   input.dispatchEvent(new Event('change',{bubbles:true}))
  },
- editTask:k=>taskForm(data.tasks.find(t=>t.id===k)),
-
- delTask:k=>{const t=data.tasks.find(t=>t.id===k);popup('删除任务','<p>将删除「'+esc(t.title)+'」。</p>'+(t.series?select('删除范围','range',[['one','仅本次'],['future','本次及之后的同组任务（含已完成）']],'one'):''),f=>change(d=>{d.tasks=d.tasks.filter(x=>x.id!==k&&!(f.range==='future'&&x.series===t.series&&x.date>=t.date))},'任务已删除'),'确认删除')},
+ editTask:k=>taskForm(taskBy(k)),
+ delTask:deleteTask,
  addGoal:k=>goalForm(null,k||scope),editGoal:k=>goalForm(data.goals.find(g=>g.id===k)),
- delGoal:k=>popup('删除目标','<p>已有任务和下级目标会保留，仅解除关联。</p>',()=>change(d=>{d.goals=d.goals.filter(g=>g.id!==k);d.goals.forEach(g=>{if(g.parent===k)g.parent=''});d.tasks.forEach(t=>{if(t.goal===k)t.goal=''})},'目标已删除'),'确认删除'),
+ delGoal:k=>popup('删除目标','<p>已有任务和下级目标会保留，仅解除关联。</p>',()=>change(d=>{d.goals=d.goals.filter(g=>g.id!==k);d.goals.forEach(g=>{if(g.parent===k)g.parent=''});for(const {task} of taskTree(d.tasks))if(task.goal===k)task.goal=''},'目标已删除'),'确认删除'),
  increase:k=>{const g=data.goals.find(g=>g.id===k);popup('记录进度','<p>'+esc(g.title)+' · '+g.value+' / '+g.target+' '+esc(g.unit)+'</p>'+field('本次增加','inc',1,'number','required min="0.01" max="1000000000" step="0.01" autofocus'),f=>change(d=>{d.goals.find(g=>g.id===k).value=+(g.value+Number(f.inc)).toFixed(2)},'进度已更新'))},
- linked:k=>{const g=data.goals.find(g=>g.id===k),children=aggregates(g);popup(esc(g.title),children?(data.goals.filter(h=>h.parent===k).map(h=>goalRow(h,true)).join('')||empty('创建月度目标时选择此年度目标'))+btn('child','关联新月度目标','plus','addline',k):(data.tasks.filter(t=>t.goal===k).sort(sortT).map(t=>taskRow(t,true)).join('')||empty('暂无关联任务'))+btn('linkTask','添加关联任务','plus','addline',k))},
- child:k=>{goalForm(null,'month');const ref=$('#editor').elements.parent;ref.value=k;ref.onchange()},
+ linked:k=>showGoalLinks(k),
+ child:key=>{
+  const [k,kind]=key.split(':');
+  goalForm(null,kind,k)
+ },
  linkTask:k=>{const g=data.goals.find(h=>h.id===k);taskForm(null,k,{date:inPeriod(today(),g.period)?today():periodBounds(g.period)[0]})},
  note:noteForm,search,settings,close:dismiss,
 
@@ -238,7 +182,7 @@ async function change(mut,msg,after,keep=false){
  const next=JSON.parse(JSON.stringify(data));mut(next);if(!valid(next))throw Error('请检查日期、数值或目标关联');
  persist(next);
  data=next;if(!keep)modal.close();if(after)after();if(!keep&&typeof resumeTrend==='function')resumeTrend();render();
- if(keep&&modal.open){if(modal.querySelector('[data-act=slot]'))return agenda(selected);const q=$('input[name=q]');if(q)q.oninput();else{const task=modal.querySelector('.taskbody');if(task){const t=data.tasks.find(t=>t.id===task.dataset.id);if(t?.goal)handlers.linked(t.goal)}}}
+ if(keep&&modal.open){if(modal.querySelector('[data-act=slot]'))return agenda(selected);const q=$('input[name=q]');if(q)q.oninput();else{const task=modal.querySelector('.taskbody');if(task){const t=taskBy(task.dataset.id);if(t?.goal)handlers.linked(t.goal)}}}
  if(msg)toast(msg)
  }catch(e){toast('未保存：'+e.message)}finally{saving=false}
 }

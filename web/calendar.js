@@ -1,9 +1,15 @@
 // Split events at midnight before assigning overlap lanes.
 let scrollToTime='', enlarged=false, focusSlot=null;
+// 设置了时间的子任务单独出现在时间轴上，统计仍只读取根任务。
+function* scheduledTasks(items){
+ for(const task of items){
+  if(task.time)yield task;
+  if(pending(task))yield* scheduledTasks(task.subs)
+ }
+}
 function eventsOn(day){
  const a=[],yesterday=offset(day,-1);
- for(const t of data.tasks){
-  if(!t.time)continue;
+ for(const t of scheduledTasks(data.tasks)){
   const m=toMin(t.time),end=m+(t.duration||20);
   if(t.date===day)a.push({t,start:m,end:Math.min(1440,end)});
   else if(t.duration&&end>1440&&t.date===yesterday)a.push({t,start:0,end:end-1440});

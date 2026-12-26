@@ -22,19 +22,7 @@ final class Plan {
     }
     static List<Entry> read(JSONObject doc,long now) throws Exception {
         List<Entry> entries=new ArrayList<>();
-        JSONArray tasks=doc.getJSONArray("tasks");
-        for(int i=0;i<tasks.length();i++) {
-            JSONObject t=tasks.getJSONObject(i);
-            String mode=t.optString("remind");
-            if (t.optBoolean("done") || !t.optString("failedAt").isEmpty() || mode.isEmpty()) continue;
-            boolean start="start".equals(mode);
-            String date=start?t.getString("date")+"T"+t.getString("time"):t.getString("due");
-            LocalDateTime when=LocalDateTime.parse(date).minusMinutes(t.getInt("lead"));
-            Entry e=new Entry(when,"task:"+t.getString("id"),t.getString("title"),
-                    (start?"开始 · ":"截止 · ")+date.replace('T',' '));
-            e.channel=t.optString("channel","message");
-            if(e.at>=now-2*HOUR)entries.add(e);
-        }
+        appendTasks(entries,doc.getJSONArray("tasks"),now);
         HabitPlan.append(entries,doc,now);
         JSONObject cfg=doc.optJSONObject("reviewAlerts");
         if(cfg==null)return entries;
@@ -52,6 +40,24 @@ final class Plan {
         }
         for(Entry e:entries)if(e.target.startsWith("review:"))e.channel=cfg.optString("channel","message");
         return entries;
+    }
+    // 只调度仍在进行的任务树。父任务结束时保留子任务状态，重新打开后恢复调度。
+    private static void appendTasks(List<Entry> entries,JSONArray tasks,long now) throws Exception {
+        for(int i=0;i<tasks.length();i++) {
+            JSONObject t=tasks.getJSONObject(i);
+            String mode=t.optString("remind");
+            if (t.optBoolean("done") || !t.optString("failedAt").isEmpty()) continue;
+            JSONArray children=t.optJSONArray("subs");
+            if(children!=null)appendTasks(entries,children,now);
+            if(mode.isEmpty())continue;
+            boolean start="start".equals(mode);
+            String date=start?t.getString("date")+"T"+t.getString("time"):t.getString("due");
+            LocalDateTime when=LocalDateTime.parse(date).minusMinutes(t.getInt("lead"));
+            Entry e=new Entry(when,"task:"+t.getString("id"),t.getString("title"),
+                    (start?"开始 · ":"截止 · ")+date.replace('T',' '));
+            e.channel=t.optString("channel","message");
+            if(e.at>=now-2*HOUR)entries.add(e);
+        }
     }
     private static void review(List<Entry> out,JSONObject notes,LocalDateTime at,String key,String title){
         if(notes.optString(key).trim().isEmpty())

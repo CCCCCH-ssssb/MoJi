@@ -37,10 +37,9 @@ Object.assign(handlers,{
  if(k==='day'&&focusSlot){pick(focusSlot.date);scrollToTime=focusSlot.time;view='week';focusSlot=null}
  panelMonth=mon(k==='expense'||k==='notebook'?today():selected);scope='month';billType='';window.scrollTo(0,0)},
  new:()=>page==='notebook'?paperForm():page==='health'?habitNew():page==='expense'?expenseForm():page==='goal'?goalForm():page==='review'?noteForm(periodKey()):taskForm(),
- toggle:k=>change(d=>{const t=d.tasks.find(t=>t.id===k);if(!t.failedAt)flip(t)},'',null,true),
- subToggle:k=>{const [p,s]=k.split(':');return change(d=>flip(d.tasks.find(t=>t.id===p).subs.find(v=>v.id===s)),'',null,true)},
+ toggle:k=>change(d=>{const t=taskBy(k,d);if(!t.failedAt)flip(t)},'',null,true),
  subAdd,fold:k=>{if(folded.has(k))folded.delete(k);else folded.add(k);render();if(modal.open)agenda(selected)},
- insertSub:()=>{$('#subeditor').insertAdjacentHTML('beforeend',subEditor());$('#subeditor .subedit:last-child input[type=text]').focus()},
+ insertSub:()=>{$('#subeditor').insertAdjacentHTML('beforeend',subEditor());$('#subeditor .subedit:last-child textarea').focus()},
  duration:k=>{$('#editor').elements.duration.value=k},
  switchPlan:()=>{
   if(page==='board'){page=lastPlan.page;scope=lastPlan.scope;panelMonth=lastPlan.month||mon(selected)}

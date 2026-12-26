@@ -35,6 +35,16 @@ public class PlanTest {
       String channel=e.target.startsWith("review:")?"email":e.target.equals("task:a")?"ring":"message";
       if(!channel.equals(e.channel))throw new AssertionError(e.target+" "+e.channel);
     }
+    // 即使上级未配置提醒，也要调度孙任务，直至任一上级结束。
+    JSONObject leaf=new JSONObject(tasks.getJSONObject(0).toString()).put("id","leaf");
+    JSONObject child=new JSONObject().put("subs",new JSONArray().put(leaf));
+    JSONObject root=tasks.getJSONObject(4).put("subs",new JSONArray().put(child));
+    expect(doc,yearEnd,"task:a","task:b","task:leaf","review:2026-12","review:2026");
+    child.put("done",true);
+    expect(doc,yearEnd,"task:a","task:b","review:2026-12","review:2026");
+    child.put("done",false);
+    root.put("failedAt","2026-12-30T08:30");
+    expect(doc,yearEnd,"task:a","task:b","review:2026-12","review:2026");
     JSONObject h=new JSONObject().put("title","有氧").put("id","h").put("source","aerobic").put("cycle","week")
         .put("start","2027-01-01").put("rule","min").put("target",1).put("remind","21:00").put("pauses",new JSONArray());
     JSONArray sessions=new JSONArray();
