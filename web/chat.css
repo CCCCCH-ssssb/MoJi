@@ -72,3 +72,13 @@
  .chatPage .chatWelcome{margin:8px auto}
  .chatWelcome>div{display:none}
 }
+
+#agentStatus.streaming:after{content:'';display:inline-block;width:6px;height:1em;background:var(--pine);vertical-align:middle;margin-left:4px;border-radius:2px;animation:typing .85s alternate infinite}
+@keyframes typing{to{opacity:.15}}
+#changes .stopReply{justify-self:center;padding:8px 14px;border-radius:22px;font-size:.82rem;color:var(--pine);background:var(--soft)}
+.stopReply:before{content:'';width:9px;height:9px;border-radius:2px;background:currentColor}
+.aiFailure{white-space:normal;background:#fff8ed;border:1px solid #f3e6cd;padding:14px;border-radius:15px;color:#774f25}
+.aiFailure p{margin-top:4px;line-height:1.6;font-size:.86rem}
+.aiFailure>div{display:flex;gap:18px;justify-content:flex-end;margin-top:8px}
+.aiFailure .textbtn{font-size:.85rem}
+@media(prefers-reduced-motion:reduce){#agentStatus.streaming:after{animation:none}}

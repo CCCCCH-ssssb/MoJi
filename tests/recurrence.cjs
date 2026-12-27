@@ -1,6 +1,6 @@
 // node tests/recurrence.cjs [旧版 JSON 备份]，仅在内存中演练，不写回文件。
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const files=['device','recurrence','tasks','app','goals','calendar','expenses','insights','skills','assistant','notebooks','rest','habit-detail','habits'];
+const files=['device','recurrence','tasks','app','goals','calendar','expenses','insights','record-tools','skills','assistant','notebooks','rest','habit-detail','habits'];
 const src=files.map(name=>fs.readFileSync(path.join(__dirname,'../web/'+name+'.js'),'utf8')).join('\n');
 function exercise(){
  const make=(date,series='group')=>normalizeTask({id:id(),title:date,date,series,done:false,tag:'生活'});

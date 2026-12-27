@@ -39,19 +39,27 @@ final class Assistant {
         }catch(Exception e){return false;}
     }
     static class Failure extends Exception {Failure(String text){super(text);}}
-    String ask(String expected,String system,String query,String photo) throws Exception {
+    private volatile HttpsURLConnection active;
+    void disconnect(){
+        HttpsURLConnection conn=active;
+        if(conn!=null)new Thread(conn::disconnect).start();
+    }
+    String ask(String expected,String system,String query,String photo,java.util.function.Consumer<String> send) throws Exception {
         String p=provider();
         if(!p.equals(expected)||!prefs.contains("secret"+p))throw new Failure("请先在用户中心配置当前服务的 API Key");
         String token=new String(Vault.open(p,Base64.decode(prefs.getString("secret"+p,""),Base64.NO_WRAP)),StandardCharsets.UTF_8);
         boolean open=p.equals("OpenAI");
         String endpoint=open?"https://api.openai.com/v1/chat/completions":"https://api.deepseek.com/chat/completions";
         HttpsURLConnection conn=(HttpsURLConnection)new URL(endpoint).openConnection();
+        active=conn;
         try{
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
             conn.setConnectTimeout(18000);conn.setReadTimeout(85000);conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setUseCaches(false);
             conn.setRequestProperty("Authorization","Bearer "+token);
             conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
-            JSONObject request=new JSONObject().put("model",model(p))
+            conn.setRequestProperty("Accept","text/event-stream");
+            JSONObject request=new JSONObject().put("model",model(p)).put("stream",true)
                 .put("response_format",new JSONObject().put("type","json_object"));
             if(open)request.put("store",false).put("max_completion_tokens",4096);
             else request.put("thinking",new JSONObject().put("type","disabled")).put("max_tokens",4096);
@@ -80,11 +88,9 @@ final class Assistant {
             conn.setFixedLengthStreamingMode(bytes.length);
             try(OutputStream out=conn.getOutputStream()){out.write(bytes);}
             int code=conn.getResponseCode();
-            if(code!=200)throw new Failure(code==401?"API Key 无效，请检查所选服务及密钥":code==429?"请求过多或额度不足，请检查服务商账户":code==402?"服务商账户余额不足":code==400||code==404?"模型或输入格式不受支持，请在 AI 设置中核对模型":"服务请求失败（"+code+"），请稍后再试");
-            JSONObject pick=new JSONObject(Store.text(conn.getInputStream())).getJSONArray("choices").getJSONObject(0);
-            if(!"stop".equals(pick.optString("finish_reason")))throw new Failure("回答未完整返回，请分成几次提交");
-            return pick.getJSONObject("message").getString("content");
-        }finally{conn.disconnect();}
+            if(code!=200)throw ChatStream.httpError(code,conn.getErrorStream());
+            return ChatStream.read(conn.getInputStream(),send);
+        }finally{active=null;conn.disconnect();}
     }
     String photo(Uri uri)throws Exception{
         ContentResolver cr=context.getContentResolver();

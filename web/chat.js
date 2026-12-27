@@ -124,10 +124,10 @@ function showChat(existing,initial=''){
   <div id="chatFeed"><div id="dialogue"></div><div id="agentStatus" role="status"></div><div id="changes"></div></div>
   <div class="compose">
    ${aiTools(cfg)}
-   <div class="aiExamples"></div>
+   <div class="aiExamples" hidden></div>
    <div class="promptBox"><div id="photoBox"></div><div id="attachment"></div>
     <textarea id="askText" name="ask" rows="1" maxlength="4500" placeholder="发消息给磨磨唧记…">${esc(initial)}</textarea>
-    <div class="composerBar">${btn('attach','照片','camera','textbtn')}${btn('chatRecords','记录','chart','textbtn')}
+    <div class="composerBar">${btn('attach','照片','camera','textbtn')}${btn('chatRecords','数据','chart','textbtn')}
     <button class="sendChat" type="submit" aria-label="${ready?'发送':'去配置'}">${ready?ic('sendChat',19):'去配置'}</button></div>
    </div></div>`,(_,fd)=>askAgent(fd),'发送','','agentPage chatPage');
  $('#editor footer').remove();
@@ -168,7 +168,7 @@ function chatRecords(){
 function installChat(){
  paths.sendChat='M12 20V4m-7 7 7-7 7 7';
  Object.assign(handlers,{
-  chatList,editChat:editConversation,chatRecords,
+  stopReply,chatList,editChat:editConversation,chatRecords,
   newChat:()=>showChat(),
   detachRecords:()=>setAttachment(null),
   aiMode:k=>{

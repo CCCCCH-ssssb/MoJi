@@ -26,6 +26,8 @@ public final class Main extends Activity {
     private final BroadcastReceiver screenLock=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))notes.screenOff();}
     };
+    private Future<?> aiCall;
+    private String callId;
     final ExecutorService network=Executors.newSingleThreadExecutor();
     volatile boolean legacy=false;
     static final int PHOTO=17;
@@ -121,7 +123,7 @@ public final class Main extends Activity {
     }
     @Override protected void onDestroy(){
         unregisterReceiver(screenLock);notes.lock();
-        network.shutdownNow();worker.shutdown();
+        assistant.disconnect();network.shutdownNow();worker.shutdown();
         if(web!=null){web.removeJavascriptInterface("Rixu");web.destroy();web=null;}
         super.onDestroy();
     }
@@ -183,11 +185,20 @@ public final class Main extends Activity {
         @JavascriptInterface public boolean setAI(String provider,String model,String key,boolean forget){
             return assistant.setup(provider,model,key,forget);
         }
-        @JavascriptInterface public void askAI(String id,String provider,String instructions,String text,String image){
-            network.execute(()->{
-                try{reply(id,"answer",assistant.ask(provider,instructions,text,image));}
-                catch(Assistant.Failure e){reply(id,"error",e.getMessage());}
-                catch(Exception e){reply(id,"error","无法连接 AI 服务，请检查网络、模型及密钥后重试");}
+        @JavascriptInterface public synchronized void stopAI(String id){
+            if(id.equals(callId)&&aiCall!=null&&!aiCall.isDone()){
+                assistant.disconnect();
+                aiCall.cancel(true);
+            }
+        }
+        @JavascriptInterface public synchronized void askAI(String id,String provider,String instructions,String text,String image){
+            callId=id;
+            aiCall=network.submit(()->{
+                try{reply(id,"answer",assistant.ask(provider,instructions,text,image,part->reply(id,"delta",part)));}
+                catch(Assistant.Failure|ChatStream.Failure e){reply(id,"error",e.getMessage());}
+                catch(java.net.SocketTimeoutException e){reply(id,"error","等待超时｜网络或模型响应较慢，请稍后重试。");}
+                catch(org.json.JSONException e){reply(id,"error","回复格式异常｜服务商返回的内容无法解析，请检查模型设置。");}
+                catch(Exception e){reply(id,"error","无法连接 "+provider+"｜请检查网络连接，稍后重试。");}
             });
         }
         @JavascriptInterface public void pickPhoto(String id){

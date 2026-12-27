@@ -73,7 +73,7 @@ const check=async()=>{
  assert.ok(Object.values(t.data.notes).includes('季度复盘'));
  await click('settings','','header ');await click('aiConfig');fill('provider','OpenAI');assert.equal(form().model.value,'gpt-4.1-mini');await click('close');
  await click('assistant');
- assert.equal(all('.chipLane').length,2);assert.equal($('.aiExamples').hidden,false);
+ assert.equal(all('.chipLane').length,2);assert.equal($('.aiExamples').hidden,true);await click('aiExamples');
  form().ask.value='草稿';await click('example','0');assert.match(form().ask.value,/^草稿\n明晚/);
  const draft=form().ask.value;
  await click('aiExamples');assert.ok($('.aiExamples').hidden);await click('aiExamples');
@@ -84,7 +84,7 @@ const check=async()=>{
  await click('example','0');assert.equal(form().ask.value,draft+'\n看书半小时');
  await click('managePrompts');$('#tagManager [data-edit="0"]').click();
  $('#tagManager [data-drop]').click();$('#tagManager [data-drop]').click();$('#tagManager').remove();
- assert.equal(t.data.promptTags.length,10);
+ assert.equal(t.data.promptTags.length,11);
  form().ask.value='记录';const before=saveCount;await submit();assert.deepEqual(JSON.parse(query[3]).records,{});
  t.agentReply(query[0],'answer',JSON.stringify({answer:'预览',actions:[{skill:'health',kind:'exercise',kcal:201,title:'跑步',minutes:26},{skill:'expense',amount:9.2,type:'交通'},{skill:'goal',period:'2027',mode:'number',target:12,title:'读书',unit:'本'},{skill:'task',title:'学习',date:'2027-01-04',gap:0,end:'2027-01-07'},{skill:'note',period:'2027-01-01',text:'记录'}]}));
  assert.equal(saveCount,before);await click('applyAgent');assert.equal(t.data.health.length,2);assert.equal(t.data.tasks.length,8);assert.equal(t.data.expenses[1].cents,920);
@@ -117,6 +117,15 @@ const check=async()=>{
  assert.equal(gate,undefined);
  assert.equal(t.data.pages.length,1);assert.ok(!raw.includes('正文标题')&&!raw.includes('不发送的内容'));
  assert.equal(t.contextFor(['pages'],'2020-01-01','2040-12-31').payload.pages.length,0);
+ const locked=t.data.pages[0];
+ const plainPlan=t.stageActions([{skill:'paper',title:'普通',body:'内容'}],new Set());
+ assert.ok(!JSON.stringify(plainPlan).includes(locked.blob));
+ assert.ok(!JSON.stringify(plainPlan).includes(locked.id));
+ assert.throws(()=>t.stageActions([{skill:'paper',id:locked.id,remove:true}],new Set([locked.id])));
+ assert.throws(()=>t.stageActions([{skill:'paper',title:'禁止',body:'内容',locked:true}],new Set()));
+ await click('assistant');form().ask.value='记一笔';
+ await submit();t.agentReply(query[0],'answer',JSON.stringify({answer:'保存',actions:[{skill:'note',period:'2029',text:'新年'}]}));
+ await click('applyAgent');assert.equal(t.data.pages[0].blob,locked.blob);
  assert.equal($('[data-act=readPage]'),null);await click('privateList');await t.noteResult(gate[0],false,'取消');assert.ok(!$('#modal').open);
  await click('privateList');await t.noteResult(gate[0],true,JSON.stringify({[t.data.pages[0].id]:'正文标题'}));const single=gate;await click('readPage');await click('close');await click('readPage');fill('body','私密编辑');await submit();await click('readPage');assert.equal(gate,single);assert.equal(form().body.value,'私密编辑');
  t.lockNotes();assert.equal($('#paperBody'),null);
@@ -213,6 +222,7 @@ const check=async()=>{
  assert.deepEqual(order,['notification','alarm','usage']);rest=2;t.guideReturned();assert.ok(!$('#modal').open);
  await checkV18();
  await checkChats();
+ await checkTools();
  console.log('Passed forms, charts, migration, AI staging and navigation');w.close()
 };
 // 在真实表单上验证分层统计、独立子任务编辑及分类配色的保存链路。
@@ -379,7 +389,8 @@ async function checkChats(){
  assert.equal(big.payload.expenseTotals.count,600);
  t.data.expenses=[entry];
  await click('assistant');await send('快速');respond('不保留');assert.equal(history,'[]');
- await click('aiMode','chat');await click('editChat');
+ await click('aiMode','chat');assert.equal($('.aiExamples').hidden,true);
+ assert.equal($('[data-act=chatRecords]').textContent,'数据');await click('editChat');
  $('#chatSheet textarea').value='只按自然周';
  $('#chatSheet form').requestSubmit();$('#chatSheet')?.remove();
  await send('今天的开销');assert.equal(request().memory,'只按自然周');assert.deepEqual(request().records,{});
@@ -416,5 +427,47 @@ async function checkChats(){
  assert.ok(!$('#dialogue').textContent.includes('49.94'));
  await click('close');t.data.expenses=entries;
  console.log('Passed CNY, approval boundaries, session memory, deletion and stale replies')
+}
+async function checkTools(){
+ const day=t.today(),todo=day.slice(0,4),now=day+'T06:00';
+ const batch=[
+  {skill:'routine',ref:'run',title:'每周跑步',cycle:'week',target:3,start:day},
+  {skill:'habit',habit:'@run',date:day},
+  {skill:'goal',ref:'fit',title:'运动',period:todo,habitIds:['@run']},
+  {skill:'task',ref:'one',goal:'@fit',title:'选跑鞋'},
+  {skill:'task',parentTask:'@one',title:'确认尺码'},
+  {skill:'book',name:'健身手记'},
+  {skill:'paper',bookName:'健身手记',title:'训练',body:'三公里'}
+ ];
+ const d=t.stageActions(batch,new Set()).d;
+ assert.ok(t.valid(d));assert.equal(d.tasks.at(-1).subs[0].title,'确认尺码');
+ assert.equal(d.goals.at(-1).habitIds[0],d.logs.at(-1).habit);
+ assert.equal(d.tasks.at(-1).goal,d.goals.at(-1).id);
+ assert.equal(d.pages.at(-1).book,d.books.at(-1).id);
+ assert.throws(()=>t.stageActions([{skill:'note',period:todo,remove:true}],new Set()));
+ assert.throws(()=>t.stageActions([{skill:'goal',title:'未授权',habitIds:['@run']}],new Set()));
+ await click('assistant');
+ const send=async()=>{form().ask.value='测试';await submit()};
+ await send();
+ const emit=x=>t.agentReply(query[0],'delta',x);
+ emit('{"answer":"你');assert.equal($('#agentStatus').textContent,'你');
+ emit('\\u597');assert.equal($('#agentStatus').textContent,'你');
+ emit('d\\n\\"测试\\"","actions":[{"skill":"expense"');
+ assert.equal($('#agentStatus').textContent,'你好\n"测试"');
+ assert.ok(!$('[data-act=applyAgent]'));
+ await click('stopReply');assert.equal(form().ask.value,'测试');
+ t.agentReply(query[0],'answer',JSON.stringify({answer:'late',actions:batch}));
+ assert.ok(!$('[data-act=applyAgent]'));
+ await send();t.agentReply(query[0],'error','余额不足｜稍后重试');
+ assert.match($('.aiFailure').textContent,/余额不足/);assert.equal(form().ask.value,'测试');
+ await click('retryAI');t.agentReply(query[0],'answer',JSON.stringify({answer:'确认',actions:batch}));
+ await click('applyAgent');
+ const access=t.contextFor(['habits','goals','books','categories','reviewAlerts'],day,day);
+ const h=t.data.habits.at(-1),r=t.data.logs.at(-1);
+ const changed=t.stageActions([{skill:'habit',id:r.id,memo:'补充'},{skill:'routine',id:h.id,paused:true},
+  {skill:'alerts',month:true,time:'20:30'},{skill:'category',kind:'expense',title:'补给',color:'#993344'}],access.allowed).d;
+ assert.equal(changed.logs.at(-1).memo,'补充');assert.ok(changed.habits.at(-1).pauses.length);
+ assert.equal(changed.typeColors['补给'],'#993344');
+ console.log('Passed linked plans, record permissions, streamed output, cancellation and retry')
 }
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});

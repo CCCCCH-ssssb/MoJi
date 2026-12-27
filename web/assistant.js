@@ -1,7 +1,15 @@
 'use strict';
 let agentSession=null;
+// An outstanding request keeps a revision token, never the full local database.
+const revisions=new WeakMap();
+function dataRevision(){
+ if(!revisions.has(data))revisions.set(data,Symbol());
+ return revisions.get(data)
+}
 function discardAI(){
- chipObserver?.disconnect();agentSession=null;
+ chipObserver?.disconnect();
+ if(agentSession?.busy&&native)Rixu.stopAI?.(agentSession.id);
+ agentSession=null;
  const sheet=$('#chatSheet');if(sheet){sheet.close();sheet.remove()}
 }
 function getConfig(){
@@ -25,7 +33,7 @@ function configure(){
   $('#forgetBox').hidden=!v.ready;$('#secretHint').textContent=v.ready?'已加密保存。留空沿用当前密钥。':'请使用对应服务商的 API 密钥。'
  };f.provider.onchange()
 }
-const recordTypes={tasks:'任务',expenses:'开销',health:'健康与睡眠',goals:'目标',notes:'小记与复盘',pages:'普通笔记',habits:'习惯'};
+const recordTypes={tasks:'任务',expenses:'开销',health:'健康与睡眠',goals:'目标',notes:'小记与复盘',pages:'普通笔记',habits:'习惯',books:'笔记本',categories:'分类',reviewAlerts:'复盘提醒'};
 function expenseContext(rows){
  // Sum in integer cents. The provider sees only fixed-point CNY amounts.
  let sum=0,count=0;
@@ -48,11 +56,40 @@ function contextFor(categories,from,to,taskName=''){
  const range=v=>v.slice(0,10)>=from&&v.slice(0,10)<=to;
  const payload={from,to},allowed=new Set();
  for(const k of categories){
-  if(k==='habits'){payload.habits=data.habits.filter(h=>h.start<=to&&(!h.end||h.end>=from)).map(h=>({title:h.title,withNote:!!h.withNote,cycle:h.cycle,unit:h.unit,source:h.source,rule:h.rule,target:timeBased(h)?fmtValue(h,h.target):h.target,upper:h.upper,records:habitRows(h).filter(r=>range(r.date)).map(r=>({date:r.date,memo:r.memo,value:timeBased(h)?fmtValue(h,r.value):r.value}))}));continue}
-  if(k==='health')payload.sleep=data.sleep.filter(s=>range(s.date));
-  if(k==='pages'){payload.pages=data.pages.filter(p=>!p.locked&&range(p.updated)).map(p=>({...p,bookName:bookBy(p.book).name}));for(const p of payload.pages)allowed.add(p.id);continue}
+  if(k==='habits'){
+   payload.habits=data.habits.filter(h=>h.start<=to&&(!h.end||h.end>=from)).map(h=>{
+    allowed.add(h.id);
+    const records=habitRows(h).filter(r=>range(r.date)).map(r=>{
+     if(isManual(h))allowed.add(r.id);
+     return {id:isManual(h)?r.id:undefined,date:r.date,memo:r.memo,value:timeBased(h)?fmtValue(h,r.value):r.value}
+    });
+    return {...h,target:timeBased(h)?fmtValue(h,h.target):h.target,records}
+   });
+   continue
+  }
+  if(k==='health'){
+   payload.sleep=data.sleep.filter(s=>range(s.date));
+   for(const row of payload.sleep)allowed.add('sleep:'+row.date)
+  }
+  if(k==='pages'){
+   payload.pages=data.pages.filter(p=>p.locked===false&&range(p.updated)).map(({id,title,body,updated,book})=>({id,title,body,updated,bookName:bookBy(book).name}));
+   for(const p of payload.pages)allowed.add(p.id);
+   continue
+  }
+  if(k==='books'){
+   payload.books=data.books.map(({id,name,c})=>({id,name,c}));
+   payload.books.forEach(b=>allowed.add(b.id));continue
+  }
+  if(k==='categories'){
+   payload.categories={task:data.categories,expense:data.types.map(name=>({name,color:expenseColor(name)}))};
+   allowed.add('config:categories');continue
+  }
+  if(k==='reviewAlerts'){
+   payload.reviewAlerts=data.reviewAlerts;allowed.add('config:reviewAlerts');continue
+  }
   if(k==='notes'){
    payload.notes=Object.fromEntries(Object.entries(data.notes).filter(([p])=>p.length===10?range(p):isQuarter(p)?quarterOf(from)<=p&&p<=quarterOf(to):from.slice(0,p.length)<=p&&p<=to.slice(0,p.length)));
+   for(const period of Object.keys(payload.notes))allowed.add('note:'+period);
    continue
   }
   let rows=data[k].filter(x=>k==='goals'?periodBounds(x.period)[0]<=to&&periodBounds(x.period)[1]>=from:k==='tasks'?range(x.date)||x.due&&range(x.due):range(x.at));
@@ -103,7 +140,7 @@ function contextFor(categories,from,to,taskName=''){
    summary[key]=Array.from(groups.values())
   }
   if(summary.expenses)Object.assign(summary,expenseContext(summary.expenses));
-  if(payload.pages||payload.notes||payload.habits||payload.sleep?.length||JSON.stringify(summary).length>42000)throw Error('所选内容较多，请缩短日期范围或少选几类');
+  if(payload.pages||payload.notes||payload.habits||payload.books||payload.categories||payload.reviewAlerts||payload.sleep?.length||JSON.stringify(summary).length>42000)throw Error('所选内容较多，请缩短日期范围或少选几类');
   return {payload:summary,allowed}
  }
  if(payload.expenses)Object.assign(payload,expenseContext(payload.expenses));
@@ -112,7 +149,7 @@ function contextFor(categories,from,to,taskName=''){
 function aiTools(cfg){
  const p=cfg.active,model=cfg[p].ready?cfg[p].model:p+' · 配置密钥';
  return `<div class="aiTools"><button type="button" class="providerKey" data-act="aiConfig">${ic('settings',16)}<span>${esc(model)}</span></button>
-  <div class="chipTools"><button type="button" data-act="aiExamples" aria-expanded="true" class="textbtn">能力与示例${ic('down',15)}</button>${ib('managePrompts','settings','管理标签')}</div></div>`
+  <div class="chipTools"><button type="button" data-act="aiExamples" aria-expanded="false" class="textbtn">能力与示例${ic('down',15)}</button>${ib('managePrompts','settings','管理标签')}</div></div>`
 }
 function aiTabs(chat){
  const head=modal.querySelector('.dialoghead');
@@ -124,7 +161,7 @@ function showAgent(initial='',mode='',detailEnd='',days=healthRange){
  const healthMode=['meal','sport','insight'].includes(mode);
  const end=healthMode?detailEnd||healthDay||today():today(),from=offset(end,1-(mode==='insight'?days:7));
  fullPage('磨磨唧记 AI',`${aiTools(cfg)}
- <div class="aiExamples"></div>
+ <div class="aiExamples" hidden></div>
  <div class="promptBox"><textarea id="askText" name="ask" maxlength="4500" placeholder="说说你想记录或了解什么…">${esc(initial)}</textarea><div id="photoBox"></div>
  <div class="between photoOnly">${btn('attach','照片','camera','textbtn')}</div></div>
  <details id="contextPanel" ${mode==='insight'?'open':''}><summary>附带记录 <span id="amountSent">默认不发送历史</span></summary>
@@ -147,7 +184,7 @@ function showAgent(initial='',mode='',detailEnd='',days=healthRange){
  if(ready&&mode==='meal')handlers.attach()
 }
 function recordCount(p){
- return ['tasks','expenses','goals','health','sleep','pages','habits'].reduce((n,k)=>n+(p[k]?.length||0),0)+Object.keys(p.notes||{}).length
+ return ['tasks','expenses','goals','health','sleep','pages','habits','books'].reduce((n,k)=>n+(p[k]?.length||0),0)+Object.keys(p.notes||{}).length+(p.categories?.task.length||0)+(p.categories?.expense.length||0)+Number(!!p.reviewAlerts)
 }
 function scopeLabel(req){
  return req.categories.map(k=>recordTypes[k]).join('、')+' · '+req.from+' 至 '+req.to
@@ -170,6 +207,7 @@ function readCard(s,req,context,reason=''){
   <p>${req.categories.map(k=>recordTypes[k]).join('、')} · ${p.summaryOnly?'仅月度分类汇总':recordCount(p)+' 项'}</p>
   ${s.photo?'<small>本次会一并发送所选照片</small>':''}
   ${req.taskName?'<p>任务含同组：'+esc(req.taskName)+'</p>':''}
+  ${p.categories||p.books||p.reviewAlerts?'<small>笔记本名称、分类和复盘提醒按所选项提供全部设置，不受日期限制。</small>':''}
   ${p.tasks?'<small>含所选主任务的子任务、备注与分类</small>':''}
   ${p.habits?'<small>含习惯设置与区间内的打卡记录</small>':''}
   ${m?`<div class="moneyCheck">本机合计 · ${m.count} 笔 <strong>¥${m.totalAmount}</strong></div>`:''}
@@ -182,7 +220,32 @@ function scrollResult(s){
  if(feed)feed.scrollTop=feed.scrollHeight;
  else $('#agentStatus').scrollIntoView({block:'center'})
 }
+// Never render a tool call, an incomplete escape or the raw response envelope.
+function streamText(s,delta){
+ s.stream+=delta;
+ const match=/^\s*\{\s*"answer"\s*:\s*"((?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)/.exec(s.stream);
+ if(!match)return;
+ const answer=JSON.parse('"'+match[1]+'"').replace(/[\ud800-\udbff]$/,'');
+ if(!answer||s.displayed===answer)return;
+ const feed=$('#chatFeed')||modal.querySelector('.fields');
+ const follow=!s.displayed||feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
+ $('#agentStatus').textContent=answer;
+ s.displayed=answer;
+ if(follow)feed.scrollTop=feed.scrollHeight
+}
+function stopReply(){
+ const s=agentSession;
+ if(!s?.busy)return;
+ if(native)Rixu.stopAI?.(s.id);
+ s.id=id();
+ failRequest(s,'已停止生成，本次没有写入')
+}
 function setSending(s,busy){
+ $('#agentStatus').classList.toggle('streaming',busy);
+ const stop=$('[data-act=stopReply]');
+ if(busy&&!stop)$('#changes').innerHTML=btn('stopReply','停止生成','','stopReply');
+ if(!busy){stop?.remove();s.stream='';s.displayed=''}
+
  s.busy=busy;
  const lock=busy||!!s.pending||!!s.stage;
  $('#editor button[type=submit]').disabled=lock;
@@ -197,7 +260,7 @@ function askAgent(fd){
  if(!s.photo&&!text)throw Error('请先输入文字或选择照片');
  const req=s.chat?s.attachment:fd.has('ctx')?{categories:fd.getAll('ctx'),from:fd.get('from'),to:fd.get('to'),taskName:fd.getAll('ctx').includes('tasks')?fd.get('matchTitle').trim():''}:null;
  const ctx=req?prepareRead(req):null;
- s.snapshot=JSON.stringify(data);
+ s.snapshot=dataRevision();
  s.turn={question:text||'请识别餐食并估算热量，生成一条饮食记录',photo:!!s.photo};
  s.requested=false;
  if(req)return readCard(s,req,ctx);
@@ -209,6 +272,7 @@ function sendRequest(s,context={allowed:new Set(),payload:{}}){
  const msg={request:s.turn.question,records:p};
  if(s.mode)msg.selectedDay=s.end;
  if(s.chat){
+  s.retryAttachment=s.attachment;
   msg.history=chatHistory(s.chat);
   if(s.chat.memory)msg.memory=s.chat.memory;
   if(s.requested)msg.tool='readRecords';
@@ -219,17 +283,24 @@ function sendRequest(s,context={allowed:new Set(),payload:{}}){
  const image=s.photo;
  $('#askText').blur();
  if(s.chat)$('#photoBox').replaceChildren();
- s.id=id();setSending(s,true);
- $('#agentStatus').textContent='正在分析…';$('#changes').replaceChildren();scrollResult(s);
+ s.id=id();s.stream='';s.displayed='';$('#changes').replaceChildren();setSending(s,true);
+ $('#agentStatus').textContent='正在思考';scrollResult(s);
  try{Rixu.askAI(s.id,s.provider,instructions(!!s.chat),JSON.stringify(msg),image)}
  catch(e){agentReply(s.id,'error','发送失败，请重试')}
 }
-function failRequest(s,message){
+function failRequest(s,message,upstream=false){
+ if(upstream&&s.chat&&s.retryAttachment)setAttachment(s.retryAttachment);
  if(s.chat&&s.photo)displayPhoto(s,s.photo);
  if(s.chat&&s.turn){$('#askText').value=s.turn.question;$('#askText').oninput()}
  s.pending=null;s.turn=null;s.stage=null;s.allowed=null;s.snapshot=null;
  $('#changes').replaceChildren();
- $('#agentStatus').textContent=message;
+ const status=$('#agentStatus');
+ status.textContent=message;
+ if(upstream){
+  const [title,detail]=message.includes('｜')?message.split('｜'):['暂时无法完成',message];
+  status.innerHTML=`<div class="aiFailure"><strong>${esc(title)}</strong><p>${esc(detail)}</p><div>
+   ${btn('aiConfig','AI 设置','settings','textbtn')}${btn('retryAI','重试','repeat','textbtn')}</div></div>`
+ }
  if(s.chat)renderConversation();
  setSending(s,false);scrollResult(s)
 }
@@ -259,7 +330,8 @@ function agentReply(key,kind,value){
   if(kind==='error'&&!s.pending&&!s.stage)toast(value);
   return
  }
- if(kind==='error')return failRequest(s,value);
+ if(kind==='delta')return streamText(s,value);
+ if(kind==='error')return failRequest(s,value,true);
  try{
   const result=JSON.parse(value);
   onlyKeys(result,s.chat?['answer','actions','read']:['answer','actions']);
@@ -279,12 +351,16 @@ function agentReply(key,kind,value){
    '<div class="chatActions">'+btn('cancelWrite','取消','','outline')+
    btn('applyAgent',staged.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+staged.preview.length+' 项','check','primary')+'</div>';
   setSending(s,false);scrollResult(s)
- }catch(e){failRequest(s,e instanceof SyntaxError?'未收到有效 JSON，请补充描述并重试。':e.message)}
+  }catch(e){
+  if(e instanceof SyntaxError)return failRequest(s,'回复格式异常｜没有收到完整的回答，本次没有写入。请重试。',true);
+  failRequest(s,e.message)
+ }
 }
 function installAI(){
  installChat();
  modal.addEventListener('close',()=>{if(!modal.open){discardAI();document.body.append(statusToast);modal.replaceChildren()}});
  Object.assign(handlers,{
+  retryAI:()=>$('#editor').requestSubmit(),
   aiConfig:configure,assistant:()=>showAgent(),
   managePrompts,
   aiExamples:()=>{
@@ -309,7 +385,7 @@ function installAI(){
   allowRead:()=>{
    const s=agentSession;
    if(!s?.pending||s.busy||!modal.open)return;
-   if(s.snapshot!==JSON.stringify(data))return failRequest(s,'本机数据已变化，请重新选择');
+   if(s.snapshot!==dataRevision())return failRequest(s,'本机数据已变化，请重新选择');
    const {context,req}=s.pending;s.pending=null;
    const m=context.payload.expenseTotals;
    s.turn.scope=scopeLabel(req)+(m?' · '+m.count+' 笔 ¥'+m.totalAmount:'');
@@ -327,8 +403,8 @@ function installAI(){
   applyAgent:()=>{
    const s=agentSession;
    if(!s?.stage||s.busy)return;
-   if(s.snapshot!==JSON.stringify(data))return failRequest(s,'记录已变化，请重新发送');
-   return change(d=>Object.assign(d,s.stage.d),'已保存到磨磨唧记',()=>{
+   if(s.snapshot!==dataRevision())return failRequest(s,'记录已变化，请重新发送');
+   return change(d=>applyAIPlan(d,s.stage.d),'已保存到磨磨唧记',()=>{
     if(s.chat)finishAnswer(s,s.answer,'已确认写入 '+s.stage.preview.length+' 项');
     else discardAI();
     if(page==='board')filter='todo'
