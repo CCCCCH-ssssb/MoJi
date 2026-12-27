@@ -6,6 +6,8 @@
 
 [下载 Android 安装包](https://github.com/CCCCCH-ssssb/MoJi/releases/latest) · [历史版本](https://github.com/CCCCCH-ssssb/MoJi/releases) · [本地构建](docs/BUILD.md)
 
+> **[仅限非商业使用](LICENSE.md)** · 可以学习、自用、修改和免费分享。严禁任何形式的商用，包括广告变现、收费服务、商业集成和企业内部业务使用。再分发须遵守许可条款。
+
 ## 功能预览
 
 | 任务与日历 | 支出趋势 |
