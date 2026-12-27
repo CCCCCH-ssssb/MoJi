@@ -1,0 +1,74 @@
+/* AI workspace */
+.agentPage .headEnd .seg{background:#edf3f0}
+.agentPage .headEnd .seg button{padding:5px 15px;min-height:31px}
+.agentPage #changes:not(:empty){display:grid;gap:9px;padding-bottom:6px}
+.agentPage #changes h2{font-size:1rem}
+.agentPage #agentStatus:not(:empty){padding:8px 2px;color:#25483e}
+.agentPage #agentStatus:not(:empty):last-child{margin-bottom:12px}
+.chatPage #editor>.fields{padding:0;overflow:hidden;gap:0}
+.chatPage .chatBar,.composerBar,.chatActions,.readHeading,.moneyCheck,.sharedScope,.chatRow,#attachment{display:flex;align-items:center;gap:8px}
+.chatBar{padding:6px 0}
+.chatBar .ib{color:var(--pine);width:33px;height:34px;background:#f2f7f4;border-radius:11px}
+.chatBar #threadTitle{display:block;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:.92rem;font-weight:600;padding-left:4px}
+.chatBar .remember{position:relative}
+.chatBar .remember:after{content:'';position:absolute;top:3px;right:2px;background:var(--pine);width:6px;height:6px;border-radius:50%}
+.chatPage #chatFeed{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 0 12px;scrollbar-width:thin}
+#dialogue{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+#dialogue:has(.chatWelcome){min-height:100%;justify-content:center}
+.chatWelcome{text-align:center;margin:26px auto;width:100%}
+.chatWelcome>div{background:linear-gradient(140deg,#e5f4ed,#f6f5de);width:60px;height:60px;border-radius:21px;color:var(--pine);display:grid;place-items:center;margin:0 auto 18px;transform:rotate(-7deg)}
+.chatWelcome h2{justify-content:center;font-size:1.24rem;color:var(--pine);margin:0 0 10px}
+.chatWelcome p{font-size:.85rem;line-height:1.8;color:var(--sub)}
+.userBubble,.response,.writeResult,.sharedScope{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;line-height:1.7;font-size:.95rem;user-select:text;-webkit-user-select:text}
+.userBubble{margin:9px 0 1px auto;border-radius:17px 17px 4px 17px;background:#e5f3ec;padding:9px 14px;max-width:88%;color:#153f33}
+.userBubble small{display:block;color:var(--sub);font-size:.76rem}
+.response{padding:0 3px 5px}
+.writeResult,.sharedScope{font-size:.77rem;color:var(--pine);border-radius:9px;padding:5px 9px;background:#f2f7f4}
+.sharedScope svg{flex-shrink:0}
+.chatPage .compose{padding:4px 0 10px;border-top:1px solid var(--line);max-height:54%;overflow:auto}
+.chatPage .compose .aiExamples{margin:4px 0 9px}
+.chatPage .fields .compose .promptBox{min-height:0;padding:7px 11px;border:1px solid #bfd9cc;box-shadow:0 3px 13px #1b533b09;border-radius:18px}
+.chatPage .fields .compose .promptBox:focus-within{border-color:var(--pine)}
+.chatPage .compose .promptBox textarea{flex:none;min-height:39px;max-height:136px;padding:5px 2px;line-height:1.55;overflow:auto}
+.chatPage .compose #photoBox img{width:60px;height:54px}
+.composerBar .textbtn{font-size:.85rem;font-weight:500;gap:5px;padding:6px 4px}
+.sendChat{margin-left:auto;border-radius:22px;min-width:36px;height:36px;padding:0 9px;background:var(--pine);color:white}
+.sendChat:hover{color:white}
+.chatPage .compose:has(.sendChat:disabled) .aiExamples{display:none}
+.chatPage .compose:has(.sendChat:disabled) .aiTools{display:none}
+#chatSheet .ctxChecks label{gap:4px}
+#chatSheet .ctxChecks input{width:18px;min-width:18px}
+.sendChat:disabled{opacity:.48}
+#attachment .attachLabel{flex:1;text-align:left;justify-content:flex-start;color:var(--pine);font-size:.78rem;line-height:1.5}
+.readCard{padding:15px;border:1px solid #cfe2d9;border-radius:17px;background:linear-gradient(160deg,#f0f8f4,#fff);font-size:.88rem;line-height:1.65;overflow-wrap:anywhere}
+.readHeading{color:var(--pine);font-weight:650;font-size:.97rem;margin-bottom:8px}
+.readCard small{display:block;color:var(--sub)}
+.readCard summary{cursor:pointer;color:var(--pine);font-size:.84rem;padding:6px 0}
+.readCard pre{max-height:26dvh;overflow:auto;white-space:pre-wrap;font-size:.78rem}
+.moneyCheck{justify-content:space-between;margin:6px 0;color:var(--pine)}
+.moneyCheck strong{font-size:1.1rem}
+.chatActions{justify-content:flex-end;gap:9px;margin-top:9px;flex-wrap:wrap}
+.chatActions button{padding:0 14px;height:39px;font-size:.87rem}
+.chatActions .erase{background:#b33935}
+#chatSheet{padding:0 18px calc(18px + env(safe-area-inset-bottom));max-height:80dvh;overscroll-behavior:contain}
+#chatSheet .dialoghead{padding:14px 0 8px}
+#chatSheet form{display:grid;padding:0;gap:14px}
+#chatSheet textarea{resize:vertical}
+#chatSheet .newChat{margin:12px 0 7px;color:var(--pine);font-weight:600;width:100%;border-radius:13px;min-height:45px;background:#e8f5ee}
+#chatSheet output{color:#b33935;font-size:.85rem}
+#chatSheet .emptyChat{font-size:.9rem;text-align:center;color:var(--sub);padding:28px 0}
+.chatRow{border-bottom:1px solid var(--line);padding:4px 0}
+.chatRow [data-open]{flex:1;display:grid;justify-content:stretch;text-align:left;gap:4px;padding:10px 0}
+.chatRow b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.95rem}
+.chatRow.current b{color:var(--pine)}
+.chatRow small{color:var(--sub);font-size:.78rem}
+.chatRow [data-remove]{color:#ba5454}
+@media(max-height:580px){
+ .chatPage .compose{max-height:44%}
+ .chatPage .chatBar{padding:2px 0}
+ .chatPage .compose:focus-within .aiExamples,.chatPage .compose:focus-within .aiTools{display:none}
+ .chatPage .compose .promptBox textarea{max-height:65px}
+ .chatPage #editor .compose{padding-bottom:3px}
+ .chatPage .chatWelcome{margin:8px auto}
+ .chatWelcome>div{display:none}
+}

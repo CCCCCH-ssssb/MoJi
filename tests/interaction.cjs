@@ -45,7 +45,7 @@ const check=async()=>{
  healthTab('food');assert.equal(form().title.value,'晚餐');await save();
  assert.equal(t.data.health[0].kind,'food');assert.equal(t.data.sleep.length,0);
  assert.ok($('.wellHero').textContent.includes('530'));assert.ok(t.data.health[0].id);
- await click('healthInsight');assert.ok(form().ctx[2].checked);await submit();assert.equal(JSON.parse(query[3]).records.health.length,1);
+ await click('healthInsight');assert.ok(form().ctx[2].checked);await submit();assert.ok($('.readCard'));await click('allowRead');assert.equal(JSON.parse(query[3]).records.health.length,1);
  t.agentReply(query[0],'answer','{"answer":"分析完成","actions":[]}');assert.equal($('#agentStatus').textContent,'分析完成');await click('close');
  await click('healthStep','-1');await click('new','','.bottom ');await click('addHealth');
  healthTab('food');healthTab('sleep');await save();assert.equal(t.data.health.length,1);
@@ -212,6 +212,7 @@ const check=async()=>{
  assert.deepEqual(order,['notification','alarm']);exact=true;t.guideReturned();
  assert.deepEqual(order,['notification','alarm','usage']);rest=2;t.guideReturned();assert.ok(!$('#modal').open);
  await checkV18();
+ await checkChats();
  console.log('Passed forms, charts, migration, AI staging and navigation');w.close()
 };
 // 在真实表单上验证分层统计、独立子任务编辑及分类配色的保存链路。
@@ -353,5 +354,67 @@ async function checkV18(){
  assert.equal(t.taskBy(task).goal,cross);assert.equal(pct(cross),100);
  assert.ok(t.valid(t.upgrade(w.JSON.parse(raw))));
  console.log('Passed v1.8.3 cross-year goals, shared picker, task groups and habit management')
+}
+async function checkChats(){
+ let history='[]',calls=0;
+ w.Rixu.readChats=()=>history;
+ w.Rixu.saveChats=raw=>{history=raw;return true};
+ w.Rixu.askAI=(...args)=>{query=args;calls++};
+ const send=async text=>{form().ask.value=text;await submit()};
+ const request=()=>JSON.parse(query[3]);
+ const respond=(answer,other={})=>t.agentReply(query[0],'answer',JSON.stringify({answer,actions:[],...other}));
+ const button=selector=>{const el=$(selector);assert.ok(el,selector);el.click()};
+ const day=t.today(),read={from:day,to:day,categories:['expenses']};
+ const entries=t.data.expenses.slice(),entry={id:'tiny',at:day+'T10:30',cents:4994,type:t.data.types[0],memo:'raw-only'};
+ t.data.expenses=[entry,{...entry,id:'penny',cents:1}];
+ const money=t.contextFor(['expenses'],day,day).payload;
+ assert.equal(money.expenses[0].amount,'49.94');
+ assert.equal(money.expenseTotals.totalAmount,'49.95');
+ assert.equal(money.expenseTotals.byType[0].amount,'49.95');
+ assert.ok(!JSON.stringify(money).includes('cents'));
+ t.data.expenses=Array.from({length:600},(_,i)=>({...entry,id:'batch'+i}));
+ const big=t.contextFor(['expenses'],day,day);
+ assert.ok(big.payload.summaryOnly);assert.equal(big.allowed.size,0);
+ assert.equal(big.payload.expenses[0].amount,'29964.00');
+ assert.equal(big.payload.expenseTotals.count,600);
+ t.data.expenses=[entry];
+ await click('assistant');await send('快速');respond('不保留');assert.equal(history,'[]');
+ await click('aiMode','chat');await click('editChat');
+ $('#chatSheet textarea').value='只按自然周';
+ $('#chatSheet form').requestSubmit();$('#chatSheet')?.remove();
+ await send('今天的开销');assert.equal(request().memory,'只按自然周');assert.deepEqual(request().records,{});
+ const before=calls;
+ respond('读取？',{read});assert.ok($('.readCard'));assert.equal(calls,before);
+ await click('denyRead');assert.equal(calls,before);assert.equal(form().ask.value,'今天的开销');
+ await send('查账');respond('非法读取',{read:{...read,categories:['promptTags']}});
+ assert.ok(!$('.readCard'));assert.equal(calls,before+1);
+ await send('今天的开销');respond('核对一下',{read});
+ assert.match($('.readCard').textContent,/49\.94/);await click('allowRead');
+ assert.equal(request().records.expenses[0].amount,'49.94');respond('今天花了 49.94 元');
+ assert.ok(!history.includes('raw-only'));assert.ok(!history.includes('cents'));
+ await send('把刚才那笔删掉');assert.equal(request().history[1].content,'今天花了 49.94 元');
+ assert.deepEqual(request().records,{});
+ respond('删除',{actions:[{skill:'expense',id:'tiny',remove:true}]});
+ assert.ok(!$('[data-act=applyAgent]'));assert.equal(t.data.expenses.length,1);
+ await send('记 9.90 元');respond('待确认',{actions:[{skill:'expense',type:entry.type,amount:'9.90'}]});
+ assert.equal(t.data.expenses.length,1);await click('applyAgent');assert.equal(t.data.expenses[1].cents,990);
+ assert.ok($('#modal').open);assert.equal(JSON.parse(history)[0].turns.length,2);
+ await click('aiMode','quick');await send('快速再问');assert.equal(request().history,undefined);respond('快速答复');
+ await click('aiMode','chat');assert.equal(all('.userBubble').length,2);
+ w.Rixu.pickPhoto=k=>t.agentReply(k,'image','data:image/jpeg;base64,photoFixture');
+ await click('attach');await send('照片内容');assert.match(query[4],/photoFixture/);
+ respond('图片已分析');assert.ok(!history.includes('photoFixture'));assert.ok(!$('#photoBox img'));
+ await click('newChat');await send('另一个会话');assert.deepEqual(request().history,[]);assert.equal(request().memory,undefined);
+ respond('另一个回复');await click('chatList');
+ button('#chatSheet .chatRow:last-of-type [data-open]');
+ assert.ok($('#dialogue').textContent.includes('49.94'));
+ await send('还在吗');const late=query[0];await click('chatList');
+ button('#chatSheet .current [data-remove]');assert.equal(JSON.parse(history).length,2);
+ button('#chatSheet [data-confirm]');assert.equal(JSON.parse(history).length,1);
+ t.agentReply(late,'answer','{"answer":"迟到","actions":[]}');
+ assert.ok(!history.includes('迟到')&&!history.includes('只按自然周'));
+ assert.ok(!$('#dialogue').textContent.includes('49.94'));
+ await click('close');t.data.expenses=entries;
+ console.log('Passed CNY, approval boundaries, session memory, deletion and stale replies')
 }
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});

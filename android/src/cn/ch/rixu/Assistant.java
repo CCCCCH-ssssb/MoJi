@@ -55,14 +55,27 @@ final class Assistant {
                 .put("response_format",new JSONObject().put("type","json_object"));
             if(open)request.put("store",false).put("max_completion_tokens",4096);
             else request.put("thinking",new JSONObject().put("type","disabled")).put("max_tokens",4096);
+            JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",system));
+            JSONObject envelope=new JSONObject(query);
+            JSONArray history=envelope.optJSONArray("history");
+            if(history!=null){
+                envelope.remove("history");
+                if(history.length()>16||history.toString().length()>32000)throw new Failure("会话过长，请新建会话");
+                for(int i=0;i<history.length();i++){
+                    JSONObject turn=history.getJSONObject(i);
+                    String role=turn.getString("role");
+                    if(!role.equals(i%2==0?"user":"assistant"))throw new Failure("会话顺序有误");
+                    messages.put(new JSONObject().put("role",role).put("content",turn.getString("content")));
+                }
+                query=envelope.toString();
+            }
             Object content=query;
             if(!photo.isEmpty()){
                 if(!photo.startsWith("data:image/jpeg;base64,")||photo.length()>4000000)throw new Failure("请重新选择一张较小的照片");
                 content=new JSONArray().put(new JSONObject().put("type","text").put("text",query))
                     .put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",photo)));
             }
-            request.put("messages",new JSONArray().put(new JSONObject().put("role","system").put("content",system))
-                .put(new JSONObject().put("role","user").put("content",content)));
+            request.put("messages",messages.put(new JSONObject().put("role","user").put("content",content)));
             byte[] bytes=request.toString().getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(bytes.length);
             try(OutputStream out=conn.getOutputStream()){out.write(bytes);}

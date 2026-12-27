@@ -1,6 +1,9 @@
 'use strict';
 let agentSession=null;
-function discardAI(){chipObserver?.disconnect();agentSession=null}
+function discardAI(){
+ chipObserver?.disconnect();agentSession=null;
+ const sheet=$('#chatSheet');if(sheet){sheet.close();sheet.remove()}
+}
 function getConfig(){
  return native?JSON.parse(Rixu.aiSettings()):{active:'DeepSeek',DeepSeek:{model:'deepseek-flash'},OpenAI:{model:'gpt-4.1-mini'}}
 }
@@ -9,7 +12,7 @@ function configure(){
  popup('AI 设置',select('服务商','provider',[['DeepSeek','DeepSeek'],['OpenAI','OpenAI']],cfg.active)+
  field('模型','model',cfg[cfg.active].model,'text','required maxlength="100" autocapitalize="off" spellcheck="false"')+
  field('API Key','secret','','password','maxlength="1024" autocomplete="new-password" spellcheck="false"')+
- '<p id="secretHint" class="hint"></p><p class="hint">仅在你点发送后，才会把输入、所选照片和勾选的记录发给对应服务商。用量计入你自己的 API 账户。图片识别需要视觉模型。密钥只保存在本机，不随备份导出。</p>'+
+ '<p id="secretHint" class="hint"></p><p class="hint">发送时会附带所选照片，Agent 会带上本会话近期对话。读取本机记录需逐次允许。用量计入你自己的 API 账户。图片识别需要视觉模型。密钥只保存在本机，不随备份导出。</p>'+
  '<label class="switch" id="forgetBox">移除此服务的密钥<input type="checkbox" name="forget"></label>',f=>{
   if(!native)throw Error('请在安卓安装版配置');
   if(!cfg[f.provider].ready&&!f.secret.trim())throw Error('请输入 API Key');
@@ -22,9 +25,26 @@ function configure(){
   $('#forgetBox').hidden=!v.ready;$('#secretHint').textContent=v.ready?'已加密保存。留空沿用当前密钥。':'请使用对应服务商的 API 密钥。'
  };f.provider.onchange()
 }
+const recordTypes={tasks:'任务',expenses:'开销',health:'健康与睡眠',goals:'目标',notes:'小记与复盘',pages:'普通笔记',habits:'习惯'};
+function expenseContext(rows){
+ // Sum in integer cents. The provider sees only fixed-point CNY amounts.
+ let sum=0,count=0;
+ const groups=new Map();
+ const expenses=rows.map(({cents,...row})=>{
+  sum+=cents;count+=row.count??1;
+  const type=row.type??row.group;
+  groups.set(type,(groups.get(type)||0)+cents);
+  return {...row,amount:(cents/100).toFixed(2)}
+ });
+ if(!Number.isSafeInteger(sum))throw Error('金额过大，请缩小日期范围');
+ return {expenses,expenseTotals:{currency:'CNY',unit:'元',count,totalAmount:(sum/100).toFixed(2),
+  byType:Array.from(groups,([type,value])=>({type,amount:(value/100).toFixed(2)}))}}
+}
 function contextFor(categories,from,to,taskName=''){
- if(!categories.length)return {payload:{},allowed:new Set()};
- if(!from||!to||from>to)throw Error('请核对所选日期范围');
+ if(Array.isArray(categories)&&!categories.length)return {payload:{},allowed:new Set()};
+ const validDay=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&dateStr(dt(v))===v;
+ if(!Array.isArray(categories)||!categories.every(k=>typeof k==='string'&&Object.hasOwn(recordTypes,k)))throw Error('不支持的记录类型');
+ if(!validDay(from)||!validDay(to)||from>to)throw Error('请核对所选日期范围');
  const range=v=>v.slice(0,10)>=from&&v.slice(0,10)<=to;
  const payload={from,to},allowed=new Set();
  for(const k of categories){
@@ -82,79 +102,187 @@ function contextFor(categories,from,to,taskName=''){
    }
    summary[key]=Array.from(groups.values())
   }
-  if(payload.pages||payload.notes||payload.habits||JSON.stringify(summary).length>42000)throw Error('所选内容较多，请缩短日期范围或少选几类');
+  if(summary.expenses)Object.assign(summary,expenseContext(summary.expenses));
+  if(payload.pages||payload.notes||payload.habits||payload.sleep?.length||JSON.stringify(summary).length>42000)throw Error('所选内容较多，请缩短日期范围或少选几类');
   return {payload:summary,allowed}
  }
+ if(payload.expenses)Object.assign(payload,expenseContext(payload.expenses));
  return {payload,allowed}
+}
+function aiTools(cfg){
+ const p=cfg.active,model=cfg[p].ready?cfg[p].model:p+' · 配置密钥';
+ return `<div class="aiTools"><button type="button" class="providerKey" data-act="aiConfig">${ic('settings',16)}<span>${esc(model)}</span></button>
+  <div class="chipTools"><button type="button" data-act="aiExamples" aria-expanded="true" class="textbtn">能力与示例${ic('down',15)}</button>${ib('managePrompts','settings','管理标签')}</div></div>`
+}
+function aiTabs(chat){
+ const head=modal.querySelector('.dialoghead');
+ head.querySelector('h2').textContent='AI 助手';
+ head.querySelector('.headEnd').innerHTML=`<div class="seg">${btn('aiMode','快速','',chat?'':'chosen','quick')}${btn('aiMode','Agent','',chat?'chosen':'','chat')}</div>`
 }
 function showAgent(initial='',mode='',detailEnd='',days=healthRange){
  const cfg=getConfig(),provider=cfg.active,ready=cfg[provider].ready;
  const healthMode=['meal','sport','insight'].includes(mode);
  const end=healthMode?detailEnd||healthDay||today():today(),from=offset(end,1-(mode==='insight'?days:7));
- fullPage('磨磨唧记 AI',`<div class="aiTools"><button type="button" class="providerKey" data-act="aiConfig">${ic('settings',16)}<span>${ready?esc(cfg[provider].model):provider+' · 配置密钥'}</span></button>
- <div class="chipTools"><button type="button" data-act="aiExamples" aria-expanded="true" class="textbtn">能力与示例${ic('down',15)}</button>${ib('managePrompts','settings','管理标签')}</div></div>
+ fullPage('磨磨唧记 AI',`${aiTools(cfg)}
  <div class="aiExamples"></div>
  <div class="promptBox"><textarea id="askText" name="ask" maxlength="4500" placeholder="说说你想记录或了解什么…">${esc(initial)}</textarea><div id="photoBox"></div>
  <div class="between photoOnly">${btn('attach','照片','camera','textbtn')}</div></div>
  <details id="contextPanel" ${mode==='insight'?'open':''}><summary>附带记录 <span id="amountSent">默认不发送历史</span></summary>
- <div class="ctxChecks">${[['tasks','任务'],['expenses','开销'],['health','健康与睡眠'],['goals','目标'],['notes','手记'],['pages','普通笔记'],['habits','习惯']].map(([k,n])=>`<label><input type="checkbox" name="ctx" value="${k}" ${mode==='insight'&&k==='health'?'checked':''}>${n}</label>`).join('')}</div>
+ <div class="ctxChecks">${Object.entries(recordTypes).map(([k,n])=>`<label><input type="checkbox" name="ctx" value="${k}" ${mode==='insight'&&k==='health'?'checked':''}>${n}</label>`).join('')}</div>
  <div class="pair">${field('从','from',from,'date')}${field('到','to',end,'date')}</div>
  <label id="taskMatch" hidden>筛选任务名称（可选）<input name="matchTitle" type="text" maxlength="120" placeholder="含同组任务，请选足日期范围"></label>
  <p class="hint">修改周期时，日期需覆盖要改的待办。任务含子任务、备注和分类，目标含所选期间的上级年度目标。加密笔记始终排除。</p><details><summary>查看将发送的记录</summary><pre id="ctxPreview"></pre></details></details>
- <p class="hint">${ready?'发送到 '+provider+'：输入、选中的照片与勾选记录。AI 估值仅供参考，写入前需确认。':'请先在用户中心配置 API Key。'}</p>
+ <p class="hint">${ready?'发送到 '+provider+' · 快速模式不保存会话，附带记录需确认。':'请先在用户中心配置 API Key。'}</p>
  <div id="agentStatus" aria-live="polite"></div><div id="changes"></div>`,(_,fd)=>askAgent(fd),ready?'发送':'去配置','','agentPage');
+ aiTabs(false);
  agentSession={id:id(),provider,ready,photo:'',busy:false,mode,end};
  const form=$('#editor'),ctx=()=>contextFor(new FormData(form).getAll('ctx'),form.elements.from.value,form.elements.to.value,form.elements.matchTitle.value.trim());
  const update=()=>{
   $('#taskMatch').hidden=!form.querySelector('[value=tasks]:checked');
   try{const c=ctx();$('#ctxPreview').textContent=JSON.stringify(c.payload,null,2);
-   $('#amountSent').textContent=c.payload.summaryOnly?'仅发送分类月汇总':c.payload.from?(c.allowed.size+(c.payload.sleep?.length||0)+Object.keys(c.payload.notes||{}).length)+' 条':'不发送历史'
+   $('#amountSent').textContent=c.payload.summaryOnly?'仅发送月度分类汇总':c.payload.from?recordCount(c.payload)+' 条':'不发送历史'
   }catch(e){$('#amountSent').textContent='请调整范围';$('#ctxPreview').textContent=e.message}
  };
  form.onchange=form.elements.matchTitle.oninput=update;update();drawPrompts();
  if(ready&&mode==='meal')handlers.attach()
 }
+function recordCount(p){
+ return ['tasks','expenses','goals','health','sleep','pages','habits'].reduce((n,k)=>n+(p[k]?.length||0),0)+Object.keys(p.notes||{}).length
+}
+function scopeLabel(req){
+ return req.categories.map(k=>recordTypes[k]).join('、')+' · '+req.from+' 至 '+req.to
+}
+function prepareRead(req){
+ onlyKeys(req,['categories','from','to','taskName']);
+ const {categories,from,to,taskName=''}=req;
+ if(!Array.isArray(categories)||!categories.length||categories.length>Object.keys(recordTypes).length||
+    new Set(categories).size!==categories.length||typeof taskName!=='string'||taskName.length>120)
+  throw Error('无效的读取范围，请指定日期和记录类型');
+ return contextFor(categories,from,to,taskName)
+}
+function readCard(s,req,context,reason=''){
+ const p=context.payload,m=p.expenseTotals;
+ s.pending={context,req};
+ $('#agentStatus').textContent=reason;
+ $('#changes').innerHTML=`<section class="readCard">
+  <div class="readHeading">${ic('chart',18)}允许发送给 ${esc(s.provider)}？</div>
+  <b>${req.from} 至 ${req.to}</b>
+  <p>${req.categories.map(k=>recordTypes[k]).join('、')} · ${p.summaryOnly?'仅月度分类汇总':recordCount(p)+' 项'}</p>
+  ${s.photo?'<small>本次会一并发送所选照片</small>':''}
+  ${req.taskName?'<p>任务含同组：'+esc(req.taskName)+'</p>':''}
+  ${p.tasks?'<small>含所选主任务的子任务、备注与分类</small>':''}
+  ${p.habits?'<small>含习惯设置与区间内的打卡记录</small>':''}
+  ${m?`<div class="moneyCheck">本机合计 · ${m.count} 笔 <strong>¥${m.totalAmount}</strong></div>`:''}
+  <details><summary>查看本次记录</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details>
+  <div class="chatActions">${btn('denyRead','不允许','','outline')}${btn('allowRead','仅允许这次','check','primary')}</div></section>`;
+ setSending(s,false);scrollResult(s)
+}
+function scrollResult(s){
+ const feed=$('#chatFeed');
+ if(feed)feed.scrollTop=feed.scrollHeight;
+ else $('#agentStatus').scrollIntoView({block:'center'})
+}
+function setSending(s,busy){
+ s.busy=busy;
+ const lock=busy||!!s.pending||!!s.stage;
+ $('#editor button[type=submit]').disabled=lock;
+ for(const el of modal.querySelectorAll('[data-act=attach],[data-act=removePhoto],[data-act=aiConfig],[data-act=chatRecords],[data-act=detachRecords],[data-act=editChat],#contextPanel input'))el.disabled=lock;
+ $('#askText').readOnly=lock
+}
 function askAgent(fd){
  const s=agentSession;
- if(!s||s.busy)return;
+ if(!s||s.busy||s.pending||s.stage)return;
  if(!s.ready)return configure();
  const text=fd.get('ask').trim();
  if(!s.photo&&!text)throw Error('请先输入文字或选择照片');
- const c=contextFor(fd.getAll('ctx'),fd.get('from'),fd.get('to'),fd.get('matchTitle').trim());
- s.allowed=c.allowed;s.summaryOnly=!!c.payload.summaryOnly;s.snapshot=JSON.stringify(data);s.busy=true;s.stage=null;
- const context={request:text||'请识别餐食并估算热量，生成一条饮食记录',records:c.payload};
- if(s.mode)context.selectedDay=s.end;
- s.id=id();$('#agentStatus').textContent='正在分析…';$('#changes').replaceChildren();
- $('#editor button[type=submit]').disabled=true;
- Rixu.askAI(s.id,s.provider,instructions(),JSON.stringify(context),s.photo)
+ const req=s.chat?s.attachment:fd.has('ctx')?{categories:fd.getAll('ctx'),from:fd.get('from'),to:fd.get('to'),taskName:fd.getAll('ctx').includes('tasks')?fd.get('matchTitle').trim():''}:null;
+ const ctx=req?prepareRead(req):null;
+ s.snapshot=JSON.stringify(data);
+ s.turn={question:text||'请识别餐食并估算热量，生成一条饮食记录',photo:!!s.photo};
+ s.requested=false;
+ if(req)return readCard(s,req,ctx);
+ sendRequest(s)
+}
+function sendRequest(s,context={allowed:new Set(),payload:{}}){
+ const p=context.payload;
+ s.allowed=context.allowed;s.summaryOnly=!!p.summaryOnly;
+ const msg={request:s.turn.question,records:p};
+ if(s.mode)msg.selectedDay=s.end;
+ if(s.chat){
+  msg.history=chatHistory(s.chat);
+  if(s.chat.memory)msg.memory=s.chat.memory;
+  if(s.requested)msg.tool='readRecords';
+  $('#askText').value='';$('#askText').oninput();
+  handlers.detachRecords();
+  renderConversation()
+ }
+ const image=s.photo;
+ $('#askText').blur();
+ if(s.chat)$('#photoBox').replaceChildren();
+ s.id=id();setSending(s,true);
+ $('#agentStatus').textContent='正在分析…';$('#changes').replaceChildren();scrollResult(s);
+ try{Rixu.askAI(s.id,s.provider,instructions(!!s.chat),JSON.stringify(msg),image)}
+ catch(e){agentReply(s.id,'error','发送失败，请重试')}
+}
+function failRequest(s,message){
+ if(s.chat&&s.photo)displayPhoto(s,s.photo);
+ if(s.chat&&s.turn){$('#askText').value=s.turn.question;$('#askText').oninput()}
+ s.pending=null;s.turn=null;s.stage=null;s.allowed=null;s.snapshot=null;
+ $('#changes').replaceChildren();
+ $('#agentStatus').textContent=message;
+ if(s.chat)renderConversation();
+ setSending(s,false);scrollResult(s)
+}
+function finishAnswer(s,answer,outcome=''){
+ if(s.chat){
+  $('#agentStatus').textContent='';
+  s.photo='';rememberTurn(s,answer,outcome)
+ }else{
+  $('#agentStatus').textContent=answer;s.turn=null
+ }
+ s.snapshot=null;s.allowed=null;s.stage=null;
+ $('#changes').replaceChildren();setSending(s,false);scrollResult(s)
+}
+function displayPhoto(s,value){
+ s.photo=value;
+ const photo=document.createElement('img');photo.src=value;photo.alt='将发送的照片';
+ $('#photoBox').innerHTML=ib('removePhoto','close','移除照片');$('#photoBox').prepend(photo)
 }
 function agentReply(key,kind,value){
  const s=agentSession;
  if(!s||key!==s.id||!modal.open||!$('#agentStatus'))return;
- const status=$('#agentStatus');
-
  if(kind==='image'){
-  s.photo=value;
-  const photo=document.createElement('img');photo.src=value;photo.alt='将发送的照片';
-  $('#photoBox').innerHTML=ib('removePhoto','close','移除照片');$('#photoBox').prepend(photo);return
+  if(s.busy||s.pending||s.stage)return;
+  return displayPhoto(s,value)
  }
- s.busy=false;$('#editor button[type=submit]').disabled=false;
- if(kind==='error'){status.textContent=value;status.scrollIntoView({block:'center'});return}
+ if(!s.busy){
+  if(kind==='error'&&!s.pending&&!s.stage)toast(value);
+  return
+ }
+ if(kind==='error')return failRequest(s,value);
  try{
-  const result=JSON.parse(value);onlyKeys(result,['answer','actions']);
+  const result=JSON.parse(value);
+  onlyKeys(result,s.chat?['answer','actions','read']:['answer','actions']);
   if(!Array.isArray(result.actions))throw Error('请重试，回复缺少操作列表。');
-  if(s.summaryOnly&&result.actions.length)throw Error('汇总模式只支持分析，请缩短日期范围后再操作');
+  const answer=typeof result.answer==='string'?result.answer.trim():'';
+  if(result.read){
+   if(!s.chat||s.requested||s.turn.scope||result.actions.length)throw Error('请分开查询与写入，或手动附带需要的记录');
+   s.requested=true;
+   return readCard(s,result.read,prepareRead(result.read),answer)
+  }
+  if(!result.actions.length)return finishAnswer(s,answer||'没有可用结果，请补充信息。');
+  if(s.summaryOnly)throw Error('汇总模式只支持分析，请缩短日期范围后再操作');
   const staged=stageActions(result.actions,s.allowed);
-  status.textContent=typeof result.answer==='string'?result.answer:'';
-  if(!staged.preview.length){if(!status.textContent)status.textContent='没有可用结果，请补充信息。';status.scrollIntoView({block:'center'});return}
-  s.stage=staged;
+  s.stage=staged;s.answer=answer||'请核对以下变更';
+  $('#agentStatus').textContent=s.answer;
   $('#changes').innerHTML='<h2>确认以下变更</h2>'+staged.preview.map(x=>`<div class="proposal ${x.remove?'red':''}"><b>${esc(x.heading)}</b><p>${esc(x.detail)}</p></div>`).join('')+
-    btn('applyAgent',staged.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+staged.preview.length+' 项','check','primary')+
-    '<p class="hint">有误可修改上面的描述并重新发送。关闭则不保存。</p>'
- }catch(e){s.stage=null;status.textContent=e instanceof SyntaxError?'未收到有效 JSON，请补充描述并重试。':e.message}
- status.scrollIntoView({block:'center'})
+   '<div class="chatActions">'+btn('cancelWrite','取消','','outline')+
+   btn('applyAgent',staged.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+staged.preview.length+' 项','check','primary')+'</div>';
+  setSending(s,false);scrollResult(s)
+ }catch(e){failRequest(s,e instanceof SyntaxError?'未收到有效 JSON，请补充描述并重试。':e.message)}
 }
 function installAI(){
+ installChat();
  modal.addEventListener('close',()=>{if(!modal.open){discardAI();document.body.append(statusToast);modal.replaceChildren()}});
  Object.assign(handlers,{
   aiConfig:configure,assistant:()=>showAgent(),
@@ -165,23 +293,46 @@ function installAI(){
    if(!box.hidden)drawPrompts()
   },
   example:k=>{
+   if($('#askText').readOnly)return;
    const input=$('#askText'),text=promptList()[Number(k)].example;
    const next=input.value+(input.value&&!input.value.endsWith('\n')?'\n':'')+text;
    if(next.length>input.maxLength)return toast('内容超出 4500 字，请先缩短输入');
    input.value=next;input.focus({preventScroll:true});input.setSelectionRange(next.length,next.length);
    input.scrollTop=input.scrollHeight;input.dispatchEvent(new Event('input',{bubbles:true}))
   },
-  attach:()=>{if(!agentSession.ready)return configure();if(!agentSession.busy)Rixu.pickPhoto(agentSession.id)},
+  attach:()=>{if(!agentSession.ready)return configure();if(!agentSession.busy&&!agentSession.pending)Rixu.pickPhoto(agentSession.id)},
 
   removePhoto:()=>{agentSession.photo='';$('#photoBox').replaceChildren()},
   photoMeal:()=>showAgent('识别这餐的食物和份量，估算总千卡，生成一条饮食记录。','meal'),
   sportAI:()=>showAgent('请记录运动并估算消耗：','sport'),
   healthInsight:()=>showAgent('分析这段时间已记录的饮食、运动与睡眠趋势，区分记录缺失和实际变化，不做医疗诊断。','insight'),
+  allowRead:()=>{
+   const s=agentSession;
+   if(!s?.pending||s.busy||!modal.open)return;
+   if(s.snapshot!==JSON.stringify(data))return failRequest(s,'本机数据已变化，请重新选择');
+   const {context,req}=s.pending;s.pending=null;
+   const m=context.payload.expenseTotals;
+   s.turn.scope=scopeLabel(req)+(m?' · '+m.count+' 笔 ¥'+m.totalAmount:'');
+   if(!s.chat)$('#contextPanel').open=false;
+   sendRequest(s,context)
+  },
+  denyRead:()=>{
+   const s=agentSession;
+   if(s?.pending)failRequest(s,'已取消，没有发送本机记录')
+  },
+  cancelWrite:()=>{
+   const s=agentSession;
+   if(s?.stage)finishAnswer(s,s.answer,'已取消，未写入')
+  },
   applyAgent:()=>{
    const s=agentSession;
    if(!s?.stage||s.busy)return;
-   if(s.snapshot!==JSON.stringify(data))throw Error('记录已变化，请重新发送');
-   return change(d=>Object.assign(d,s.stage.d),'已保存到磨磨唧记',()=>{discardAI();if(page==='board')filter='todo'})
+   if(s.snapshot!==JSON.stringify(data))return failRequest(s,'记录已变化，请重新发送');
+   return change(d=>Object.assign(d,s.stage.d),'已保存到磨磨唧记',()=>{
+    if(s.chat)finishAnswer(s,s.answer,'已确认写入 '+s.stage.preview.length+' 项');
+    else discardAI();
+    if(page==='board')filter='todo'
+   },!!s.chat)
   }
  })
 }
@@ -219,7 +370,7 @@ function drawPrompts(){
  if(window.ResizeObserver){chipObserver=new ResizeObserver(fit);chipObserver.observe(box)}
 }
 function managePrompts(){
- if(agentSession?.busy||agentSession?.stage)return toast('请先处理当前 AI 结果，再管理标签');
+ if(agentSession?.busy||agentSession?.stage||agentSession?.pending)return toast('请先处理当前 AI 结果，再管理标签');
  const sheet=document.createElement('dialog');
  sheet.id='tagManager';document.body.append(sheet);sheet.onclose=()=>sheet.remove();
  const list=promptList().slice();

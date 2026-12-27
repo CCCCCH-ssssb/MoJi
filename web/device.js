@@ -102,11 +102,11 @@ function importBackup(raw){
  }catch(e){toast('无法导入：'+e.message)}
 }
 function localSize(){
- const bytes=native?Rixu.size():new Blob([JSON.stringify(data)]).size;
+ const bytes=native?Rixu.size()+Number(Rixu.chatSize?.()||0):new Blob([JSON.stringify(data)]).size;
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.8.3',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ fullPage('用户中心 · 磨磨唧记 1.9.0',field('昵称','name',data.name,'text','required maxlength="25"')+`
  ${native?btn('guide','权限引导','settings','guideLink'):''}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
@@ -115,7 +115,7 @@ function settings(){
  <div class="backup">${btn('export','导出完整备份','','outline')}${btn('import','导入 JSON','','outline')}</div>
  ${btn('pastePlan','粘贴 JSON','book','outline')}
  ${btn('reports','导出 CSV 分析表','chart','outline')}
- <p class="hint">本机记录与 API 密钥分开加密。导出的 JSON 和 CSV 是明文，不含密钥，请私密保存。加密笔记仅在原安装可解密，CSV 不导出私密内容。换机、清数据或卸载前，请先取消笔记加密，再导出完整备份。</p>
+ <p class="hint">本机记录与 API 密钥分开加密。导出的 JSON 和 CSV 是明文，不含密钥和 AI 会话，请私密保存。加密笔记仅在原安装可解密，CSV 不导出私密内容。换机、清数据或卸载前，请先取消笔记加密，再导出完整备份。</p>
  <input hidden id="restore" type="file" accept=".json,application/json">`,f=>change(d=>{d.name=validateTitle(f.name)},'昵称已保存'));
  $('#restore').onchange=async e=>{const file=e.target.files[0];if(file)importBackup(await file.text())}
 }
@@ -195,6 +195,7 @@ function updatePermission(){
  <small>允许后台运行、自启动，并检查闹钟音量。精确响铃可能显示系统闹钟图标。</small></details></div>`
 }
 function handleBack(){
+ const conversation=$('#chatSheet');if(conversation?.open){conversation.close();return true}
  const picker=$('#choiceSheet');if(picker?.open){picker.close();return true}
  if($('#rangeSheet')?.open)return exitTrend();
  const sheet=$('#tagManager');if(sheet?.open){sheet.close();return true}

@@ -172,6 +172,13 @@ public final class Main extends Activity {
             Scheduler.show(Main.this,"ring","磨磨唧记 · 铃声测试","使用系统闹钟音量","",true);
         }
         @JavascriptInterface public boolean legacy(){return legacy;}
+        @JavascriptInterface public String readChats(){
+            try{return ChatStore.read(Main.this);}catch(Exception e){return "!read_error";}
+        }
+        @JavascriptInterface public boolean saveChats(String value){
+            try{ChatStore.save(Main.this,value);return true;}catch(Exception e){return false;}
+        }
+        @JavascriptInterface public long chatSize(){return ChatStore.file(Main.this).getBaseFile().length();}
         @JavascriptInterface public String aiSettings(){return assistant.config();}
         @JavascriptInterface public boolean setAI(String provider,String model,String key,boolean forget){
             return assistant.setup(provider,model,key,forget);
