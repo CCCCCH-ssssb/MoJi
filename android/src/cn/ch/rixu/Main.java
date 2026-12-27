@@ -200,6 +200,8 @@ public final class Main extends Activity {
             try{
                 o.put("enabled",Scheduler.ringEnabled(Main.this)).put("next",st.getLong("next",0))
                  .put("mode",st.getString("mode","")).put("trial",st.getLong("trial",0))
+                 .put("due",st.getLong("due",0)).put("backup",st.getBoolean("backup",false))
+                 .put("audioAt",st.getLong("audioAt",0)).put("audio",st.getString("audio",""))
                  .put("last",st.getLong("last",0)).put("fired",st.getBoolean("fired",false))
                  .put("error",st.getBoolean("error",false))
                  .put("restricted",Build.VERSION.SDK_INT>=28&&getSystemService(ActivityManager.class).isBackgroundRestricted())

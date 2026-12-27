@@ -153,3 +153,30 @@ main .goalrow{padding-block:12px}
 .healthTabs input:focus-visible+span{outline:2px solid var(--pine)}
 #activityFields,#sleepFields{margin:0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .pair.foodOnly{grid-template-columns:minmax(0,1fr)}
+
+/* Lists and the shared form picker */
+.groupToggle,.yearGroup summary,.manageRow,#choiceSheet .choices button{display:flex;align-items:center;gap:8px;width:100%}
+.groupToggle{justify-content:flex-start;padding:0;min-height:34px;color:inherit;font-weight:inherit}
+.groupToggle svg,.yearGroup small{margin-left:auto;color:var(--sub)}
+.yearGroup summary{font-weight:650;list-style:none;cursor:pointer;min-height:36px}
+.yearGroup summary::-webkit-details-marker{display:none}
+.yearGroup:not([open]) summary svg{transform:rotate(-90deg)}
+.yearGroup small{font-weight:400}
+.yearGroup.card{padding-block:10px;margin:0 0 10px}
+.yearTotal{margin:12px 2px}
+.yearTotal h2{margin:0}
+main .manageHead{display:flex;justify-content:space-between}
+.manageHead .planMenu{font-weight:650;color:var(--pine);font-size:1.07rem}
+.manageRow+.manageRow{border-top:1px solid var(--line)}
+.manageRow .textbtn{font-size:.85rem;padding:7px}
+.manageRow .ib{background:#eef6f2;color:var(--pine);border-radius:11px}
+#choiceSheet[open]{display:flex;flex-direction:column;padding:0 16px calc(12px + env(safe-area-inset-bottom));max-height:76dvh;overflow:hidden}
+#choiceSheet .dialoghead{display:flex;justify-content:space-between;flex:none;padding:12px 2px}
+#choiceSheet input{flex:none;margin-bottom:8px;background:#f5f8f6}
+#choiceSheet .choices{overflow:auto;overscroll-behavior:contain;min-height:0}
+#choiceSheet .choices button{justify-content:space-between;text-align:left;padding:12px;border-radius:12px;min-height:48px}
+#choiceSheet .choices span{overflow-wrap:anywhere;line-height:1.5}
+#choiceSheet .choices svg{flex:none}
+#choiceSheet button[aria-pressed=true]{color:var(--pine);background:#e4f3eb;font-weight:600}
+@media(max-width:400px){main .reviewperiod .seg button{padding-inline:7px}}
+@media(max-width:350px){main .reviewperiod .seg button{padding-inline:5px;font-size:.78rem}main .reviewperiod .periodlabel{font-size:.81rem}}

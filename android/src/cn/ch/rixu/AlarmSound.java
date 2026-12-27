@@ -34,12 +34,17 @@ public final class AlarmSound extends Service {
         b.addAction(new Notification.Action.Builder(null,"延后 5 分钟",action(c,i,DEFER)).build());
         return b.build();
     }
+    static void audio(Context c,String result){
+        Scheduler.state(c).edit().putLong("audioAt",System.currentTimeMillis()).putString("audio",result).apply();
+    }
     static void start(Context c,Intent i){
         NotificationManager nm=c.getSystemService(NotificationManager.class);
         NotificationChannel ch=nm.getNotificationChannel(Scheduler.RING);
         if(!nm.areNotificationsEnabled()||ch==null||ch.getImportance()==0)return;
+        audio(c,"已请求响铃服务");
         try{c.startForegroundService(i.setClass(c,AlarmSound.class));}
         catch(RuntimeException restricted){
+            audio(c,"后台启动受限，转系统通知");
             // Some inexact alarms cannot start a service. Leave a system notification instead.
             NotificationChannel fallback=new NotificationChannel(FALLBACK,"受限时的响铃提醒",NotificationManager.IMPORTANCE_HIGH);
             fallback.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),ATTR);
@@ -75,6 +80,7 @@ public final class AlarmSound extends Service {
         if(active!=null)release(true);
         active=i;
         startForeground(number(i),build(this,i,true,false));
+        audio(this,"响铃服务已启动");
         int seconds=30;
         try{seconds=new JSONObject(Store.load(this)).getJSONObject("reviewAlerts").optInt("seconds",30);}catch(Exception ignored){}
         timer.postDelayed(()->finish(true),Math.max(5,Math.min(180,seconds))*1000L);
@@ -84,12 +90,17 @@ public final class AlarmSound extends Service {
             player.setWakeMode(this,PowerManager.PARTIAL_WAKE_LOCK);
             player.setDataSource(this,RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM));
             player.setLooping(true);
-            player.setOnPreparedListener(p->{if(player==p)p.start();});
-            player.setOnErrorListener((p,w,e)->{if(p==player)finish(true);return true;});
+            player.setOnPreparedListener(p->{
+                if(player!=p)return;
+                try{p.start();audio(this,"已开始播放");}
+                catch(RuntimeException ex){playbackFailed();}
+            });
+            player.setOnErrorListener((p,w,e)->{if(p==player)playbackFailed();return true;});
             player.prepareAsync();
-        }catch(Exception unavailable){finish(true);}
+        }catch(Exception unavailable){playbackFailed();}
         return START_NOT_STICKY;
     }
+    private void playbackFailed(){audio(this,"铃声播放失败");finish(true);}
     private void release(boolean keep){
         timer.removeCallbacksAndMessages(null);
         if(player!=null){player.release();player=null;}

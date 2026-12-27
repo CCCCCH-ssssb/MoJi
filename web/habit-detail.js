@@ -1,7 +1,7 @@
 'use strict';
 function habitDetail(key){
  const [ref,date]=key.split(':'),h=habitBy(ref);if(!h)return;
- let day=date||healthDay||today();
+ let day=date||(page==='habits'?quickDayFor(h):healthDay)||today();
  if(day<h.start)day=h.start;
  if(h.end&&day>h.end)day=h.end;
  openTrend('habit',day,30,ref)

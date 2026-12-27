@@ -46,6 +46,8 @@ public final class Scheduler extends BroadcastReceiver {
         c.getSystemService(NotificationManager.class).notify(key,1,notice);
     }
     static final String BELL="cn.ch.rixu.BELL";
+    static final String BACKUP="cn.ch.rixu.BACKUP";
+    static final int SLOTS=4;
     static SharedPreferences state(Context c){return c.getSharedPreferences("alarm-state",Context.MODE_PRIVATE);}
     static boolean ringEnabled(Context c){
         NotificationManager nm=c.getSystemService(NotificationManager.class);
@@ -75,16 +77,16 @@ public final class Scheduler extends BroadcastReceiver {
         sync(c);
     }
     // Ring alarms must stay registered even if an earlier ordinary alarm is deferred.
-    static synchronized void sync(Context c){sync(c,false);}
-    static synchronized void sync(Context c,boolean fired) {
+    static synchronized void sync(Context c){sync(c,null);}
+    static synchronized void sync(Context c,String action) {
         SharedPreferences state=state(c);
         try {
             channel(c);
             PendingIntent pi=PendingIntent.getBroadcast(c,7,new Intent(c,Scheduler.class).setAction(ALARM),FLAGS);
-            PendingIntent bell=PendingIntent.getBroadcast(c,8,new Intent(c,Scheduler.class).setAction(BELL),FLAGS);
+            TreeSet<Long> times=new TreeSet<>();
             String raw=Store.load(c);
             if(raw.isEmpty())return;
-            long now=System.currentTimeMillis(),next=Long.MAX_VALUE,ringAt=Long.MAX_VALUE;
+            long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
             boolean notifications=enabled(c),rings=ringEnabled(c);
             SharedPreferences seen=c.getSharedPreferences("recent-alerts",Context.MODE_PRIVATE);
             SharedPreferences.Editor edit=seen.edit(),status=state.edit().remove("error");
@@ -92,41 +94,70 @@ public final class Scheduler extends BroadcastReceiver {
                 if((long)h.getValue()<now-25*Plan.HOUR)edit.remove(h.getKey());
             }
             long trial=state.getLong("trial",0);
-            if(trial>now&&rings)ringAt=trial;
+            if(trial>now&&rings)times.add(trial);
             else if(trial>0){
                 status.remove("trial");
                 if(rings&&trial>=now-300000){
                     show(c,"ring","磨磨唧记 · 定时测试","锁屏或后台响铃测试","",true);
-                    triggered(status,now,fired);
+                    triggered(status,trial,now,action);
                 }
             }
             for(Plan.Entry e:Plan.read(new JSONObject(raw),now)) {
                 boolean ring="ring".equals(e.channel),mail="email".equals(e.channel);
                 if(seen.contains(e.key)||(!mail&&!(ring?rings:notifications)))continue;
                 if(e.at>now){
-                    if(ring)ringAt=Math.min(ringAt,e.at);
+                    if(ring)times.add(e.at);
                     else next=Math.min(next,e.at);
                 }else{
                     if(mail){
                         if(!MailJob.queue(c,e.key))show(c,e.key,"邮件未排入队列",e.title,e.target);
                     }else{
                         show(c,e.key,e.title,e.body,e.target,ring);
-                        if(ring)triggered(status,now,fired);
+                        if(ring)triggered(status,e.at,now,action);
                     }
                     edit.putLong(e.key,now);
                 }
             }
-            edit.apply();
-            String mode=schedule(c,ringAt,bell,true);
-            status.putLong("next",mode.isEmpty()?0:ringAt).putString("mode",mode).apply();
+            // Persist deduplication before releasing the receiver to the system.
+            edit.commit();
+            status.commit();
+            registerRings(c,times);
             schedule(c,next,pi,false);
         }catch(Exception e){
             state.edit().putBoolean("error",true).apply();
             android.util.Log.w("Rixu","Reminder refresh: "+e.getClass().getSimpleName());
         }
     }
-    static void triggered(SharedPreferences.Editor status,long now,boolean fired){
-        status.putLong("last",now).putBoolean("fired",fired);
+    // Register distinct upcoming times, not task content. A late or stale wake-up
+    // always re-reads the current plan, including cancellations and completed tasks.
+    static void registerRings(Context c,SortedSet<Long> times){
+        Iterator<Long> it=times.iterator();
+        String mode="";
+        boolean error=false;
+        long first=times.isEmpty()?0:times.first();
+        for(int i=0;i<SLOTS;i++){
+            PendingIntent pi=PendingIntent.getBroadcast(c,8+i,new Intent(c,Scheduler.class).setAction(BELL),FLAGS);
+            long at=it.hasNext()?it.next():Long.MAX_VALUE;
+            try{
+                String result=schedule(c,at,pi,true);
+                if(i==0)mode=result;
+            }catch(RuntimeException denied){error=true;}
+        }
+        // A second delivery path is armed only for the nearest alarm. A normal
+        // delivery replaces/cancels it, so it does not cause periodic wakeups.
+        PendingIntent backup=PendingIntent.getBroadcast(c,12,new Intent(c,Scheduler.class).setAction(BACKUP),FLAGS);
+        try{
+            if(first!=0&&exact(c)){
+                schedule(c,first+60000L,backup,false);
+                mode=mode.isEmpty()?"备用定时":mode+" + 备用";
+            }else c.getSystemService(AlarmManager.class).cancel(backup);
+        }catch(RuntimeException denied){error=true;}
+        state(c).edit().putBoolean("error",error).putLong("next",first).putString("mode",mode).apply();
+    }
+    static void triggered(SharedPreferences.Editor status,long due,long now,String action){
+        boolean backup=BACKUP.equals(action);
+        status.putLong("last",now).putLong("due",due).putBoolean("backup",backup)
+            .putBoolean("fired",backup||ALARM.equals(action)||BELL.equals(action));
     }
     @Override public void onReceive(Context context,Intent intent) {
         String action=intent.getAction();
@@ -135,6 +166,6 @@ public final class Scheduler extends BroadcastReceiver {
         }
         PendingResult job=goAsync();
         Context app=context.getApplicationContext();
-        new Thread(()->{try{sync(app,BELL.equals(action)||ALARM.equals(action));}finally{job.finish();}}).start();
+        new Thread(()->{try{sync(app,action);}finally{job.finish();}}).start();
     }
 }

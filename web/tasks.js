@@ -45,7 +45,7 @@ function migrate(d){
 function validTask(t,d,unique,date,moment){
  const completed=typeof t.done==='boolean'&&(t.finished===''||t.done&&moment(t.finished));
  const failed=t.failedAt===''&&t.reason===''||!t.done&&moment(t.failedAt)&&typeof t.reason==='string'&&t.reason.trim();
- const goal=!t.goal||d.goals.some(g=>g.id===t.goal&&!aggregates(g)&&inPeriod(t.date,g.period));
+ const goal=!t.goal||d.goals.some(g=>g.id===t.goal&&!aggregates(g));
  return unique(t.id)&&[t.title,t.time,t.tag,t.memo,t.goal,t.series].every(v=>typeof v==='string')&&t.title.trim()&&
   completed&&failed&&goal&&(t.rule===undefined||validRepeat(t.rule,date))&&(t.rank===undefined||Number.isSafeInteger(t.rank))&&date(t.date)&&(!t.time||/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))&&
   channelOK(t.channel)&&d.categories.some(c=>c.name===t.tag)&&
@@ -104,6 +104,7 @@ function nearestPending(sorted){
   seen.add(t.series);return true
  })
 }
+const closedGroups=new Set();
 function board(){
  const tasks=data.tasks.slice().sort(sortT),now=today();
  const all=filter==='today'?tasks.filter(t=>t.date===now||t.due.startsWith(now)):tasks;
@@ -113,7 +114,12 @@ function board(){
   [['之前',todo.filter(t=>t.date<now)],['今天',todo.filter(t=>t.date===now)],['接下来',todo.filter(t=>t.date>now&&!later.includes(t))]];
  if(filter==='all'||filter==='today')groups.push(['已完成',done],['失败',failed]);
  if(laterOpen&&later.length)groups.push(['稍后',later]);
- const list=groups.map(([title,items])=>items.length?`<div class="listgroup"><h3>${title}<span>${items.length}</span></h3>${orderedTasks(items).map(t=>taskRow(t,t.date!==now,true)).join('')}</div>`:'').join('');
+ const list=groups.map(([title,items])=>{
+  if(!items.length)return '';
+  const key=filter+':'+title,open=!closedGroups.has(key);
+  return `<div class="listgroup"><h3><button type="button" class="groupToggle" data-act="foldGroup" data-id="${key}" aria-expanded="${open}">${title}<span>${items.length}</span>${ic(open?'down':'right',17)}</button></h3>
+   ${open?orderedTasks(items).map(t=>taskRow(t,t.date!==now,true)).join(''):''}</div>`
+ }).join('');
  const f=[['todo','待办'],['today','今天'],['late','逾期'],['all','全部'],['done','已完成'],['failed','失败']];
  return `<div class="heroWrap">${banner()}${ib('note','pen','每日小记',selected,'jot'+(data.notes[selected]?' noted':''))}</div>${monthlyStrip()}
  <section class="card taskboard"><div class="filters">${f.map(([k,l])=>btn('filter',l,'',filter===k?'on':'',k)).join('')}</div>

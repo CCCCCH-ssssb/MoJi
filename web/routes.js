@@ -7,13 +7,14 @@ Object.assign(paths,{
 let lastPlan={page:'goal',scope:'month',month:''};
 const navigation=[['board','任务','list'],['expense','开销','wallet'],['health','习惯','heart'],['notebook','笔记','book']];
 function nav(){
- const here=page==='day'?'board':['goal','review'].includes(page)?'board':page;
- const labels={notebook:'写笔记',board:'添加任务',day:'添加日程',expense:'记一笔',health:'添加习惯或健康记录',goal:'新建目标',review:'写复盘'};
+ const here=page==='habits'?'health':page==='day'?'board':['goal','review'].includes(page)?'board':page;
+ const labels={habits:'新建习惯',notebook:'写笔记',board:'添加任务',day:'添加日程',expense:'记一笔',health:'添加习惯或健康记录',goal:'新建目标',review:'写复盘'};
  const items=navigation.map(([k,name,icon])=>btn('page',name,icon,here===k?'nav active':'nav',k));
  items.splice(2,0,ib('new','plus',labels[page],'','centerNew'));
  return items.join('')
 }
 function header(){
+ if(page==='habits')return `<header class="dense manageHead">${btn('backHabits','全部习惯','left','planMenu')}${ib('settings','user','用户中心','','profile11')}</header>`
  const title={notebook:'笔记',board:'我的任务',day:'日历',expense:'开销',health:'习惯',goal:'规划',review:'规划'}[page];
  const viewSwitch=page==='day'?btn('page','清单','list','viewLink','board'):'';
  const tasks=page==='board'||page==='day';
@@ -24,19 +25,24 @@ function header(){
 function render(){
  if(!signed)return;
  const w=$('.weekscroll'),prev=w?[w.scrollTop,w.scrollLeft]:null;
- const body={notebook:notebooks,day:calendar,board,expense:expensesPage,health:healthPage,goal:goalsPage,review:reviewPage}[page]();
+ const body={habits:habitManager,notebook:notebooks,day:calendar,board,expense:expensesPage,health:healthPage,goal:goalsPage,review:reviewPage}[page]();
  app.innerHTML=`<div class="shell">${sidebar()}<main>${header()}${periodNotice()}${body}</main></div><div class="bottom">${nav()}</div>${ib('assistant','spark','磨磨唧记 AI 助手','','floatAI')}`;
  positionWeek(prev)
 }
 Object.assign(handlers,{
- flipGoal:k=>{page=k;render();window.scrollTo(0,0)},
+ flipGoal:k=>{if(scope==='all'&&k!=='goal')scope='year';page=k;render();window.scrollTo(0,0)},
+ foldGroup:key=>{
+  if(closedGroups.has(key))closedGroups.delete(key);
+  else closedGroups.add(key);
+  render()
+ },
  later:()=>{laterOpen=!laterOpen;render()},
  zoom:()=>{enlarged=!enlarged;render();const w=$('.weekscroll');if(w&&enlarged)w.scrollLeft=(weekday(selected)+.5)*((w.scrollWidth-39)/7)+39-w.clientWidth/2},
  locate:k=>{const t=taskBy(k);modal.close();focusSlot=null;pick(t.date);scrollToTime=t.time||'09:00';page='day';view='week';render();window.scrollTo(0,0)},
  page:k=>{page=k;if(k==='notebook')currentBook='';if(k==='health')healthDay=today();if(k==='board')pick(today());
  if(k==='day'&&focusSlot){pick(focusSlot.date);scrollToTime=focusSlot.time;view='week';focusSlot=null}
  panelMonth=mon(k==='expense'||k==='notebook'?today():selected);scope='month';billType='';window.scrollTo(0,0)},
- new:()=>page==='notebook'?paperForm():page==='health'?habitNew():page==='expense'?expenseForm():page==='goal'?goalForm():page==='review'?noteForm(periodKey()):taskForm(),
+ new:()=>page==='habits'?habitForm():page==='notebook'?paperForm():page==='health'?habitNew():page==='expense'?expenseForm():page==='goal'?(scope==='all'?handlers.goalKind():goalForm()):page==='review'?noteForm(periodKey()):taskForm(),
  toggle:k=>change(d=>{const t=taskBy(k,d);if(!t.failedAt)flip(t)},'',null,true),
  subAdd,fold:k=>{if(folded.has(k))folded.delete(k);else folded.add(k);render();if(modal.open)agenda(selected)},
  insertSub:()=>{$('#subeditor').insertAdjacentHTML('beforeend',subEditor());$('#subeditor .subedit:last-child textarea').focus()},

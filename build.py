@@ -1,4 +1,4 @@
-"""Usage: python3 build.py /path/to/sdk /private/signing /output/MoMoJiJi-v1.8.2.apk
+"""Usage: python3 build.py /path/to/sdk /private/signing /output/MoMoJiJi-v1.8.3.apk
 SDK directory: android.jar plus Android build-tools/aapt2, zipalign and lib/*.jar.
 Signing folder must be private. Creation requires --init and must only happen once.
 """

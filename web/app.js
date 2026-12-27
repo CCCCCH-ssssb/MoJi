@@ -57,14 +57,28 @@ function monthlyStrip(){
 }
 function periods(){
  const label=scope==='quarter'?periodKey().replace('-',' '):prettyPeriod(periodKey());
- return `<div class="between period ${['goal','review'].includes(page)?'reviewperiod':''}"><div class="group">${ib('period','left','上一个周期','-1')}<button class="periodlabel" data-act="choosePeriod">${label}</button>${ib('period','right','下一个周期','1')}</div><div class="seg">${btn('scope',['goal','review'].includes(page)?'月':'月度','',scope==='month'?'chosen':'','month')}${['goal','review'].includes(page)?btn('scope','季','',scope==='quarter'?'chosen':'','quarter'):''}${btn('scope',['goal','review'].includes(page)?'年':'年度','',scope==='year'?'chosen':'','year')}</div></div>`
+ return `<div class="between period ${['goal','review'].includes(page)?'reviewperiod':''}"><div class="group">${ib('period','left','上一个周期','-1')}<button class="periodlabel" data-act="choosePeriod">${label}</button>${ib('period','right','下一个周期','1')}</div><div class="seg">${btn('scope',['goal','review'].includes(page)?'月':'月度','',scope==='month'?'chosen':'','month')}${['goal','review'].includes(page)?btn('scope','季','',scope==='quarter'?'chosen':'','quarter'):''}${btn('scope',['goal','review'].includes(page)?'年':'年度','',scope==='year'?'chosen':'','year')}${page==='goal'?btn('scope','全部','',scope==='all'?'chosen':'','all'):''}</div></div>`
 }
 const periodKey=()=>scope==='month'?panelMonth:scope==='quarter'?quarterOf(panelMonth):panelMonth.slice(0,4);
 function summaries(){
  const k=periodKey(),a=data.tasks.filter(t=>inPeriod(t.date,k)),[done,n,p]=stats(a),g=data.goals.filter(g=>g.period===k),achieved=g.filter(a=>progress(a)[2]===100).length;
  return `<section class="overview">${[['任务完成率',p+'%'],['完成任务',done+' / '+n],['达成目标',achieved+' / '+g.length]].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('')}</section>`
 }
+const closedPeriods=new Set();
+function allYearGoals(){
+ const yr=periodKey(),goals=data.goals.filter(g=>g.period.startsWith(yr));
+ const periodsInYear=[yr,...[1,2,3,4].map(n=>yr+'-Q'+n),...Array.from({length:12},(_,i)=>yr+'-'+pad(i+1))];
+ const sections=periodsInYear.map(k=>{
+  const group=goals.filter(g=>g.period===k);
+  if(!group.length)return '';
+  const label=k===yr?'年度目标':isQuarter(k)?'第 '+k.at(-1)+' 季度':Number(k.slice(-2))+' 月';
+  return `<details class="card goals big yearGroup" ${closedPeriods.has(k)?'':'open'}><summary data-period="${k}">${label}<small>达成 ${group.filter(g=>progress(g)[2]===100).length} / ${group.length}</small>${ic('down',17)}</summary>${group.map(g=>goalRow(g)).join('')}</details>`
+ }).join('');
+ return periods()+`<div class="between yearTotal"><h2>全年目标 · ${goals.length}</h2>${btn('foldYear',periodsInYear.some(k=>closedPeriods.has(k))?'全部展开':'全部收起','','textbtn')}</div>`+
+  (sections||empty('这一年还没有目标','target'))
+}
 function goalsPage(){
+ if(scope==='all')return allYearGoals();
  const gs=data.goals.filter(g=>g.period===periodKey());
  return periods()+summaries()+`<section class="card goals big"><div class="between"><h2>${scope==='month'?'月度':scope==='quarter'?'季度':'年度'}目标</h2></div>${gs.map(g=>goalRow(g)).join('')||empty('添加一个你想在这'+(scope==='month'?'个月':scope==='quarter'?'个季度':'一年')+'完成的目标','target')}</section>`+(scope==='year'?yearMap():'')
 }
@@ -148,11 +162,11 @@ const handlers={
  goToday:()=>{pick(today());page='day';render()},
  date:k=>{pick(k);page='day';filter='todo';scrollToTime=eventsOn(k)[0]?.t.time||'09:00'},today:()=>{pick(today());filter='todo';scrollToTime=eventsOn(today())[0]?.t.time||'09:00'},mini:k=>{mini=mon(moved(mini+'-01',+k))},
  step:k=>{pick(view==='week'?offset(selected,7*+k):moved(selected,+k))},view:k=>view=k,filter:k=>filter=k,
- period:k=>panelMonth=mon(moved(panelMonth+'-01',+k*(scope==='year'?12:scope==='quarter'?3:1))),scope:k=>scope=k,openMonth:k=>{scope='month';panelMonth=k},toGoals:()=>{panelMonth=mon(selected);scope='month';page='goal';window.scrollTo(0,0)},
+ period:k=>panelMonth=mon(moved(panelMonth+'-01',+k*(scope==='year'||scope==='all'?12:scope==='quarter'?3:1))),scope:k=>scope=k,openMonth:k=>{scope='month';panelMonth=k},toGoals:()=>{panelMonth=mon(selected);scope='month';page='goal';window.scrollTo(0,0)},
  jump:()=>popup('跳转日期',field('日期','date',selected,'date','required min="1900-01-01" max="2200-12-31"'),f=>{pick(f.date);modal.close();render()},'跳转',btn('jumpToday','今天','','textbtn')),
  jumpToday:()=>{modal.close();handlers.today();render()},
  choosePeriod:()=>{
-  const y=panelMonth.slice(0,4),nowLabel={month:'本月',quarter:'本季度',year:'今年'}[scope];
+  const y=panelMonth.slice(0,4),nowLabel={month:'本月',quarter:'本季度',year:'今年',all:'今年'}[scope];
   const entry=scope==='month'?field('月份','m',panelMonth,'month','required min="1900-01" max="2200-12"'):
    field('年份','y',y,'number','required min="1900" max="2200" inputmode="numeric"')+
    (scope==='quarter'?select('季度','q',[1,2,3,4].map(n=>[String(n),'第 '+n+' 季度']),quarterOf(panelMonth).slice(-1)):'');
@@ -171,6 +185,13 @@ const handlers={
  },
  editTask:k=>taskForm(taskBy(k)),
  delTask:deleteTask,
+ foldYear:()=>{
+  const keys=data.goals.filter(g=>g.period.startsWith(periodKey())).map(g=>g.period);
+  const expand=keys.some(k=>closedPeriods.has(k));
+  for(const k of keys)expand?closedPeriods.delete(k):closedPeriods.add(k);
+  render()
+ },
+ goalKind:()=>popup('新建目标',[['year','年度'],['quarter','季度'],['month','月度']].map(([k,l])=>btn('addGoal',l+'目标','target','addline',k)).join('')),
  addGoal:k=>goalForm(null,k||scope),editGoal:k=>goalForm(data.goals.find(g=>g.id===k)),
  delGoal:k=>popup('删除目标','<p>已有任务和下级目标会保留，仅解除关联。</p>',()=>change(d=>{d.goals=d.goals.filter(g=>g.id!==k);d.goals.forEach(g=>{if(g.parent===k)g.parent=''});for(const {task} of taskTree(d.tasks))if(task.goal===k)task.goal=''},'目标已删除'),'确认删除'),
  increase:k=>{const g=data.goals.find(g=>g.id===k);popup('记录进度','<p>'+esc(g.title)+' · '+g.value+' / '+g.target+' '+esc(g.unit)+'</p>'+field('本次增加','inc',1,'number','required min="0.01" max="1000000000" step="0.01" autofocus'),f=>change(d=>{d.goals.find(g=>g.id===k).value=+(g.value+Number(f.inc)).toFixed(2)},'进度已更新'))},
@@ -183,6 +204,14 @@ const handlers={
  note:noteForm,search,settings,close:dismiss,
 
 };
+document.addEventListener('click',e=>{
+ const summary=e.target.closest('.yearGroup summary');
+ if(!summary)return;
+ const k=summary.dataset.period;
+ if(summary.parentElement.open)closedPeriods.add(k);else closedPeriods.delete(k);
+ const toggle=$('.yearTotal button');
+ if(toggle)toggle.textContent=data.goals.some(g=>g.period.startsWith(periodKey())&&closedPeriods.has(g.period))?'全部展开':'全部收起'
+});
 document.addEventListener('click',async e=>{const el=e.target.closest('button[data-act]');if(!el||saving)return;const k=el.dataset.act;try{await handlers[k](el.dataset.id);if(['page','date','today','mini','step','view','filter','period','scope','openMonth','toGoals'].includes(k))render()}catch(err){toast(err.message)}});
 async function change(mut,msg,after,keep=false){
  if(saving)return;saving=true;

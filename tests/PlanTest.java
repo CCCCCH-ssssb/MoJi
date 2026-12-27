@@ -66,7 +66,12 @@ public class PlanTest {
     expect(doc,"2027-01-06T17:00:00");
     h.put("remind","21:00");
     hit.put("value",92);
-    expect(doc,"2027-01-06T13:00:00","habit:h");
+    expect(doc,"2027-01-06T13:00:00");
+    h.put("source","check").put("cycle","week").put("rule","min").put("target",3);
+    hit.put("value",1);
+    expect(doc,"2027-01-07T13:00:00");
+    expect(doc,"2027-01-08T13:00:00","habit:h");
+    h.put("source","clock").put("rule","max").put("target",90).put("cycle","day");
     expect(doc,"2027-01-07T13:00:00","habit:h");
     RestWindow w=new RestWindow();
     w.event(utc("2026-12-25T17:05:20"),false);

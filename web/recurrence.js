@@ -64,7 +64,7 @@ function taskSchedule(t,items){
 // 移动任务时同步平移截止时间和下级日期。新增的每一次都拥有独立的子树。
 function scheduledCopy(t,date,goals,fresh=false,groups=new Map()){
  const shift=dayDistance(t.date,date);
- const goal=goals.find(g=>g.id===t.goal&&inPeriod(date,g.period));
+ const goal=goals.find(g=>g.id===t.goal);
  const row={...t,date,goal:goal?.id||''};
  if(shift&&t.due)row.due=offset(t.due.slice(0,10),shift)+t.due.slice(10);
  if(fresh){
@@ -91,7 +91,7 @@ function editOccurrence(source,t,v,date,goals){
  }
  if(JSON.stringify(v.labels)!==JSON.stringify(t.labels))row.labels=v.labels;
  if(v.due!==t.due)row.due=v.due?offset(v.due.slice(0,10),dayDistance(v.date,date))+v.due.slice(10):'';
- if(v.goal!==t.goal&&(!v.goal||goals.some(g=>g.id===v.goal&&inPeriod(date,g.period))))row.goal=v.goal;
+ if(v.goal!==t.goal&&(!v.goal||goals.some(g=>g.id===v.goal)))row.goal=v.goal;
  if(!row.time)row.duration=0;
  if(row.remind==='start'&&!row.time||row.remind==='due'&&!row.due)row.remind='';
  const additions=v.subs.slice(t.subs.length);

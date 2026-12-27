@@ -136,17 +136,42 @@ function track(h,s){
  return '<i class="segments'+(s.value!==null&&!s.ok&&h.rule!=='min'?' above':'')+'">'+Array.from({length:n},(_,i)=>`<i><i style="width:${Math.max(0,Math.min(1,fraction*n-i))*100}%"></i></i>`).join('')+'</i>'
 }
 function quickDayFor(h){
- return healthDay===today()&&h.source==='clock'&&h.target<360&&toMin(dateTime().slice(-5))>=720?offset(healthDay,1):healthDay
+ return (page==='habits'||healthDay===today())&&h.source==='clock'&&h.target<360&&toMin(dateTime().slice(-5))>=720?offset(today(),1):page==='habits'?today():healthDay
+}
+let habitFilter='all';
+function habitStatus(h){
+ if(h.end&&h.end<today())return 'ended';
+ if(h.pauses.some(p=>!p.to))return 'paused';
+ return h.start>today()?'future':'active'
+}
+function habitManager(){
+ const filters=[['all','全部'],['active','进行中'],['future','待开始'],['paused','暂停'],['ended','结束']];
+ const list=data.habits.filter(h=>habitFilter==='all'||habitStatus(h)===habitFilter);
+ const rows=list.map(h=>{
+  const state=habitStatus(h),running=state==='active',paused=state==='paused';
+  const status=filters.find(([k])=>k===state)[1];
+  const stat=running?habitStat(h,...spanFor(h,quickDayFor(h))):null;
+  const summary=stat?fmtValue(h,stat.value):status;
+  return `<div class="manageRow">
+   ${btn('habitDetail',`<span>${esc(h.title)}<small>${cycles[h.cycle]} ${habitTarget(h)} · ${summary}</small></span>`,'','habitReview',h.id)}
+   ${state!=='ended'?btn('pauseHabit',paused?'恢复':'暂停','','textbtn',h.id):''}
+   ${ib('editHabit','pen','编辑 '+h.title,h.id)}</div>`
+ }).join('');
+ return `<section class="card"><div class="filters">${filters.map(([k,l])=>btn('habitFilter',l,'',habitFilter===k?'on':'',k)).join('')}</div>
+  ${rows||empty('这里还没有习惯','heart')}</section>`
 }
 function habitPanel(){
  const all=data.habits.filter(h=>activeDay(h,quickDayFor(h)));
  const rows=all.map(h=>{
   const day=quickDayFor(h),[a,b]=spanFor(h,day),s=habitStat(h,a,b),checked=h.source==='check'&&s.list.some(r=>r.date===day);
+  // 单次记录当天不重复催促；累计习惯保留到本周期达标。
+  if(healthDay===today()&&(checked||s.ok||s.list.some(r=>r.date===day)&&!isSport(h.source)&&
+    (h.source!=='count'||h.rule==='max')))return '';
   const icon=checked?'check':h.source==='count'||h.source==='check'?'plus':h.source==='clock'?'clock':'pen';
   const label=checked?'撤销打卡':h.source==='count'?'加 1':h.source==='clock'?'现在打卡':'记录';
   return `<div class="habitRow"><button data-act="habitDetail" data-id="${h.id}:${day}"><span>${esc(h.title)}<small>${day!==healthDay?'明晨':cycles[h.cycle]} ${habitTarget(h)}</small></span><b class="${s.ok?'met':''}">${fmtValue(h,s.value)}${track(h,s)}</b></button>${ib('habitHit',icon,label+' · '+h.title,h.id,'hit'+(checked?' checked':''))}</div>`
  }).join('');
- return `<section class="card hCard"><div class="between"><h2>${healthDay===today()?'今日':dateName(healthDay)}习惯</h2>${btn('habitAll','全部 '+data.habits.length,'settings','textbtn')}</div>${rows||btn('addHabit','建立一个习惯','plus','addline')}</section>`
+ return `<section class="card hCard"><div class="between"><h2>${healthDay===today()?'今日':dateName(healthDay)}打卡</h2>${btn('habitAll','全部 '+data.habits.length,'settings','textbtn')}</div>${rows||(data.habits.length?'<p class="hint">'+(all.length?'今天没有待打卡项':'当天没有待打卡的习惯')+'</p>':btn('addHabit','建立一个习惯','plus','addline'))}</section>`
 }
 const shortDay=d=>d.slice(5).replace('-','.');
 const windowLabel=(a,b)=>a===b?a.replaceAll('-','.'):a.slice(0,4)===b.slice(0,4)?shortDay(a)+' – '+shortDay(b):a.slice(2).replaceAll('-','.')+' – '+b.slice(2).replaceAll('-','.');
@@ -195,7 +220,9 @@ Object.assign(handlers,{
  addHealth:()=>healthForm(),
  logEdit:id=>{const r=data.logs.find(r=>r.id===id);habitHit(r.habit+':'+r.date,r)},
  delLog:id=>popup('删除打卡','确认删除这一条记录？',()=>change(d=>d.logs=d.logs.filter(r=>r.id!==id),'已删除'),'确认删除'),
- habitAll:()=>popup('全部习惯',data.habits.map(h=>btn('habitDetail','<span>'+esc(h.title)+'<small>'+h.start+' 起'+(h.end?' · 至 '+h.end:'')+'</small></span><b>'+(h.pauses.some(p=>!p.to)?'已暂停':today()<h.start?'待开始':h.end&&today()>h.end?'已结束':cycles[h.cycle])+'</b>','','habitReview',h.id)).join('')+btn('addHabit','新建习惯','plus','addline')),
+ habitAll:()=>{habitFilter='all';page='habits';render();window.scrollTo(0,0)},
+ habitFilter:k=>{habitFilter=k;render()},
+ backHabits:()=>{page='health';render()},
  pauseHabit:k=>change(d=>{
   const h=d.habits.find(h=>h.id===k),p=h.pauses.find(p=>!p.to);
   if(p)p.to=today();else h.pauses.push({from:today(),to:''})

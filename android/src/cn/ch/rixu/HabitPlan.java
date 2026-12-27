@@ -41,6 +41,9 @@ final class HabitPlan {
             if(date.compareTo(latest)>=0)latest=date;
         }
         if(latest.isEmpty())return false;
+        // Once-a-day entries cannot be repeated to fill a weekly or monthly quota.
+        if(day.toString().equals(latest)&&(kind.equals("check")||kind.equals("value")||
+                kind.equals("clock")||sleep||kind.equals("count")&&h.getString("rule").equals("max")))return true;
         double target=h.getDouble("target");
         value=Math.round(value*100)/100.0;
         if(kind.equals("clock"))return value<=target||(target<360&&value>=720);

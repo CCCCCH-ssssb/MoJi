@@ -169,7 +169,12 @@ const check=async()=>{
  assert(t.nightClock('23:30')<t.nightClock('01:30'));
  const check=await add('check','day','打卡',1);
  await click('habitHit',check.id);assert.equal(t.habitRows(check).length,1);
- await click('habitHit',check.id);assert.equal(t.habitRows(check).length,0);
+ assert.ok(!$('.hCard [data-id="'+check.id+'"]'));
+ await click('habitAll');await click('habitDetail',check.id);
+ await click('habitHit','','#modal ');await click('close');assert.equal(t.habitRows(check).length,0);
+ await click('pauseHabit',check.id);assert.ok($('.manageRow'));
+ await click('pauseHabit',check.id);await click('editHabit',check.id);await save();
+ assert.ok($('.manageRow'));await click('backHabits');
  assert.equal(t.upgrade(w.JSON.parse(raw)).habits.length,4);
  const clock=await add('clock','day','准点',1);
  await t.handlers.habitHit(clock.id+':'+t.today());fill('moment','23:45');await submit();await click('close');
@@ -290,7 +295,8 @@ async function checkV18(){
  const habit=t.data.habits.at(-1).id;
  t.showHold('habit',habit);await click('habitGoals');$('input[value="'+direct+'"]').click();await save();
  await click('habitHit',habit);assert.equal(pct(direct),100);assert.equal(pct(year),50);
- await click('habitHit',habit);assert.equal(pct(year),0);
+ await click('habitAll');await click('habitDetail',habit);
+ await click('habitHit','','#modal ');await click('close');await click('backHabits');assert.equal(pct(year),0);
  await page('expense');await click('billTypes');
  assert.equal(all('.colorPicker').length,0);
  const dots=all('.colorDot');dots[1].click();dots[0].click();
@@ -322,6 +328,30 @@ async function checkV18(){
  w.confirm=()=>false;await submit();assert.ok($('#modal').open);assert.equal(items().length,5);
  w.confirm=()=>true;await save();assert.equal(items().length,1);assert.equal(t.taskBy(middle).series,'');
  assert.ok(t.valid(t.upgrade(w.JSON.parse(raw))));
- console.log('Passed v1.8.2 goal hierarchy, recursive tasks, ordering, habit links and colors')
+ await page('board');await click('toGoals');await click('scope','all');
+ for(const key of [year,quarter,month])assert.ok($('.yearGroup [data-goal="'+key+'"]'));
+ await click('foldYear');assert.equal(all('.yearGroup[open]').length,0);
+ await click('foldYear');assert.ok(all('.yearGroup[open]').length>=3);
+ await click('editGoal',month);await save();assert.ok($('.yearGroup'));
+ await click('period','1');assert.ok(!$('.yearGroup [data-goal="'+month+'"]'));
+ await click('new','','.bottom ');await click('addGoal','year');
+ const nextYear=String(Number(today.slice(0,4))+1);
+ assert.equal(form().period.value,nextYear);
+ fill('title','跨年目标');form().mode.click();
+ assert.ok($('#choiceSheet').open);$('#choiceSheet [data-index="1"]').click();
+ assert.equal(form().mode.value,'number');assert.equal($('#numbers').hidden,false);
+ form().mode.click();$('#choiceSheet [data-index="0"]').click();await save();
+ const cross=t.data.goals.at(-1).id;
+ await page('board');await click('new','','.bottom ');fill('title','提前准备');fill('date',today);
+ fill('goal',cross);assert.equal(form().goal.value,cross);await save();
+ const task=t.data.tasks.at(-1).id;
+ await click('filter','today');await click('toggle',task);assert.equal(pct(cross),100);
+ await click('foldGroup','today:已完成');assert.ok(!$('.taskboard [data-id="'+task+'"]'));
+ await click('filter','all');assert.ok($('.taskboard [data-id="'+task+'"]'));
+ await click('filter','today');await click('foldGroup','today:已完成');
+ await click('editTask',task);fill('date',today.slice(0,4)+'-01-01');await save();
+ assert.equal(t.taskBy(task).goal,cross);assert.equal(pct(cross),100);
+ assert.ok(t.valid(t.upgrade(w.JSON.parse(raw))));
+ console.log('Passed v1.8.3 cross-year goals, shared picker, task groups and habit management')
 }
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});

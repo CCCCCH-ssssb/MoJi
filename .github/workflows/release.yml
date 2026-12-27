@@ -1,0 +1,52 @@
+name: Publish signed Android release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'CCCCCH-ssssb/MoJi' && startsWith(github.event.head_commit.message, 'release: v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # The APK is signed offline. Read the two untracked Git objects identified
+      # in the release commit without checking out or running repository code.
+      - name: Check release metadata and signed package
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/commits/$GITHUB_SHA" --jq .message > message
+          tag=$(sed -n '1s/^release: //p' message)
+          blob=$(sed -n 's/^APK-Blob: //p' message)
+          digest=$(sed -n 's/^APK-SHA256: //p' message)
+          notes=$(sed -n 's/^Notes-Blob: //p' message)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$blob" =~ ^[0-9a-f]{40}$ && "$notes" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          apk="MoMoJiJi-$tag.apk"
+          gh api "repos/$GH_REPO/git/blobs/$blob" --jq .content | base64 -d > "$apk"
+          gh api "repos/$GH_REPO/git/blobs/$notes" --jq .content | base64 -d > notes.md
+          grep -Fq "$digest" notes.md
+          echo "$digest  $apk" > checksum
+          sha256sum --check checksum
+          unzip -tq "$apk"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "APK=$apk" >> "$GITHUB_ENV"
+      - name: Publish at the source commit and verify downloaded asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "磨磨唧记 $TAG" --notes-file notes.md
+          gh release download "$TAG" --pattern "$APK" --dir downloaded
+          cmp "$APK" "downloaded/$APK"
+          sha256sum "downloaded/$APK"

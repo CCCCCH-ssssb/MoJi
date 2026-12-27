@@ -106,7 +106,7 @@ function localSize(){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.8.2',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ fullPage('用户中心 · 磨磨唧记 1.8.3',field('昵称','name',data.name,'text','required maxlength="25"')+`
  ${native?btn('guide','权限引导','settings','guideLink'):''}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
@@ -188,18 +188,21 @@ function updatePermission(){
  ${s.volume===0?'<p class="hint">当前闹钟音量为零</p>':''}
  ${s.error?'<p class="hint">定时登记异常，请检查系统设置</p>':s.next?'<p class="hint">下次响铃 '+wall(s.next)+' · '+esc(s.mode)+'</p>':''}
  <details ${expanded?'open':''}><summary>提醒诊断与测试</summary>
- ${s.last?'<p class="hint">上次触发 '+wall(s.last)+(s.fired?' · 定时唤醒':' · 刷新补发')+'</p>':''}
+ ${s.last?'<p class="hint">'+(s.due?'原定 '+wall(s.due)+'<br>':'')+'触发 '+wall(s.last)+(s.backup?' · 备用唤醒':s.fired?' · 定时唤醒':' · 刷新补发')+'</p>':''}
+ ${s.audioAt?'<p class="hint">最近响铃 '+wall(s.audioAt)+' · '+esc(s.audio)+'</p>':''}
  <div class="between">${on?btn('test','测试消息','','textbtn'):''}${s.enabled?btn('ringTest','测试铃声','','textbtn')+btn('trial',testing?'取消测试':'1 分钟后响铃','','textbtn',testing?'off':'on'):''}</div>
  <div class="between"><small>${s.restricted?'后台运行受限':'锁屏或划掉后没响？'}</small>${btn('appPower','后台设置','','textbtn')}</div>
  <small>允许后台运行、自启动，并检查闹钟音量。精确响铃可能显示系统闹钟图标。</small></details></div>`
 }
 function handleBack(){
+ const picker=$('#choiceSheet');if(picker?.open){picker.close();return true}
  if($('#rangeSheet')?.open)return exitTrend();
  const sheet=$('#tagManager');if(sheet?.open){sheet.close();return true}
  if(modal.open){dismiss();return true}
  if($('.ordering')){render();return true}
  if(page==='notebook'&&openBook()){currentBook='';render();return true}
  if(page==='review'||page==='goal'){page='board';render();return true}
+ if(page==='habits'){page='health';render();return true}
  if(page!=='board'){handlers.page('board');render();return true}
  return false
 }

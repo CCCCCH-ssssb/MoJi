@@ -2,7 +2,7 @@
 const aggregates=g=>['children','sum'].includes(g.mode);
 const numericGoal=g=>['number','sum'].includes(g.mode);
 const directGoals=g=>data.goals.filter(h=>h.parent===g.id);
-const directTasks=g=>data.tasks.filter(t=>t.goal===g.id&&inPeriod(t.date,g.period));
+const directTasks=g=>data.tasks.filter(t=>t.goal===g.id);
 
 // 严格按月、季、年逐级放宽周期，单一父节点天然避免循环和重复汇总。
 function canParent(period,parent){
@@ -67,11 +67,13 @@ function progress(g){
  return goalResult(score,tasks.length+habits.length+children.length)
 }
 function taskGoalOptions(date){
- return [['','不关联目标'],...data.goals.filter(g=>!aggregates(g)&&inPeriod(date,g.period)).map(g=>[g.id,g.period+' · '+g.title])]
+ return [['','不关联目标'],...data.goals.filter(g=>!aggregates(g))
+  .sort((a,b)=>Number(inPeriod(date,b.period))-Number(inPeriod(date,a.period))||b.period.localeCompare(a.period))
+  .map(g=>[g.id,g.period+' · '+g.title])]
 }
 function taskGoalHint(key,parent){
  const g=data.goals.find(g=>g.id===key);
- if(!g)return '仅列出覆盖任务日期的综合和数值目标。';
+ if(!g)return '可跨年关联综合或数值目标，当前周期优先。';
  if(parent)return '子任务保留关联标记，只有主任务计入目标。';
  return g.mode==='number'?'数值目标独立计量，关联仅作标记。':'作为一项主任务计入综合进度。'
 }
@@ -117,6 +119,7 @@ function showGoalLinks(key){
 }
 
 function goalForm(g=null,kind=scope,parentId=''){
+ if(kind==='all')kind='year';
  const year=g?g.period.length===4:kind==='year',quarter=g?isQuarter(g.period):kind==='quarter';
  const period=g?.period||(year?panelMonth.slice(0,4):quarter?quarterOf(panelMonth):panelMonth);
  const modes=[['tasks','综合 · 主任务、习惯与下级目标'],['number','数值 · 手动或自动统计']];
@@ -141,7 +144,8 @@ function goalForm(g=null,kind=scope,parentId=''){
   if(year)panelMonth=next.period+panelMonth.slice(4);
   else if(!quarter)panelMonth=next.period;
   else if(quarterOf(panelMonth)!==next.period)panelMonth=mon(periodBounds(next.period)[0]);
-  scope=year?'year':quarter?'quarter':'month';
+  if(scope==='all')closedPeriods.delete(next.period);
+  else scope=year?'year':quarter?'quarter':'month';
   page='goal'
  });
  },'保存',g?btn('delGoal','删除','','danger',g.id):'');
