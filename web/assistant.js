@@ -7,6 +7,7 @@ function dataRevision(){
  return revisions.get(data)
 }
 function discardAI(){
+ agentSession?.sizer?.disconnect();
  chipObserver?.disconnect();
  if(agentSession?.busy&&native)Rixu.stopAI?.(agentSession.id);
  agentSession=null;
@@ -168,7 +169,7 @@ function showAgent(initial='',mode='',detailEnd='',days=healthRange){
  <div class="ctxChecks">${Object.entries(recordTypes).map(([k,n])=>`<label><input type="checkbox" name="ctx" value="${k}" ${mode==='insight'&&k==='health'?'checked':''}>${n}</label>`).join('')}</div>
  <div class="pair">${field('从','from',from,'date')}${field('到','to',end,'date')}</div>
  <label id="taskMatch" hidden>筛选任务名称（可选）<input name="matchTitle" type="text" maxlength="120" placeholder="含同组任务，请选足日期范围"></label>
- <p class="hint">修改周期时，日期需覆盖要改的待办。任务含子任务、备注和分类，目标含所选期间的上级年度目标。加密笔记始终排除。</p><details><summary>查看将发送的记录</summary><pre id="ctxPreview"></pre></details></details>
+ <p class="hint">修改周期时，日期需覆盖要改的待办。任务含子任务、备注和分类，目标含所选期间的上级年度目标。加密笔记始终排除。</p><details><summary>查看将发送的记录</summary><div id="ctxPreview"></div></details></details>
  <p class="hint">${ready?'发送到 '+provider+' · 快速模式不保存会话，附带记录需确认。':'请先在用户中心配置 API Key。'}</p>
  <div id="agentStatus" aria-live="polite"></div><div id="changes"></div>`,(_,fd)=>askAgent(fd),ready?'发送':'去配置','','agentPage');
  aiTabs(false);
@@ -176,11 +177,11 @@ function showAgent(initial='',mode='',detailEnd='',days=healthRange){
  const form=$('#editor'),ctx=()=>contextFor(new FormData(form).getAll('ctx'),form.elements.from.value,form.elements.to.value,form.elements.matchTitle.value.trim());
  const update=()=>{
   $('#taskMatch').hidden=!form.querySelector('[value=tasks]:checked');
-  try{const c=ctx();$('#ctxPreview').textContent=JSON.stringify(c.payload,null,2);
+  try{const c=ctx();$('#ctxPreview').innerHTML=recordPreview(c.payload);
    $('#amountSent').textContent=c.payload.summaryOnly?'仅发送月度分类汇总':c.payload.from?recordCount(c.payload)+' 条':'不发送历史'
   }catch(e){$('#amountSent').textContent='请调整范围';$('#ctxPreview').textContent=e.message}
  };
- form.onchange=form.elements.matchTitle.oninput=update;update();drawPrompts();
+ form.onchange=form.elements.matchTitle.oninput=update;update();drawPrompts();fitComposer();
  if(ready&&mode==='meal')handlers.attach()
 }
 function recordCount(p){
@@ -200,7 +201,7 @@ function prepareRead(req){
 function readCard(s,req,context,reason=''){
  const p=context.payload,m=p.expenseTotals;
  s.pending={context,req};
- $('#agentStatus').textContent=reason;
+ displayAnswer(reason);
  $('#changes').innerHTML=`<section class="readCard">
   <div class="readHeading">${ic('chart',18)}允许发送给 ${esc(s.provider)}？</div>
   <b>${req.from} 至 ${req.to}</b>
@@ -211,7 +212,7 @@ function readCard(s,req,context,reason=''){
   ${p.tasks?'<small>含所选主任务的子任务、备注与分类</small>':''}
   ${p.habits?'<small>含习惯设置与区间内的打卡记录</small>':''}
   ${m?`<div class="moneyCheck">本机合计 · ${m.count} 笔 <strong>¥${m.totalAmount}</strong></div>`:''}
-  <details><summary>查看本次记录</summary><pre>${esc(JSON.stringify(p,null,2))}</pre></details>
+  ${recordPreview(p)}
   <div class="chatActions">${btn('denyRead','不允许','','outline')}${btn('allowRead','仅允许这次','check','primary')}</div></section>`;
  setSending(s,false);scrollResult(s)
 }
@@ -229,7 +230,7 @@ function streamText(s,delta){
  if(!answer||s.displayed===answer)return;
  const feed=$('#chatFeed')||modal.querySelector('.fields');
  const follow=!s.displayed||feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
- $('#agentStatus').textContent=answer;
+ displayAnswer(answer);
  s.displayed=answer;
  if(follow)feed.scrollTop=feed.scrollHeight
 }
@@ -309,7 +310,7 @@ function finishAnswer(s,answer,outcome=''){
   $('#agentStatus').textContent='';
   s.photo='';rememberTurn(s,answer,outcome)
  }else{
-  $('#agentStatus').textContent=answer;s.turn=null
+  displayAnswer(answer);s.turn=null
  }
  s.snapshot=null;s.allowed=null;s.stage=null;
  $('#changes').replaceChildren();setSending(s,false);scrollResult(s)
@@ -346,7 +347,7 @@ function agentReply(key,kind,value){
   if(s.summaryOnly)throw Error('汇总模式只支持分析，请缩短日期范围后再操作');
   const staged=stageActions(result.actions,s.allowed);
   s.stage=staged;s.answer=answer||'请核对以下变更';
-  $('#agentStatus').textContent=s.answer;
+  displayAnswer(s.answer);
   $('#changes').innerHTML='<h2>确认以下变更</h2>'+staged.preview.map(x=>`<div class="proposal ${x.remove?'red':''}"><b>${esc(x.heading)}</b><p>${esc(x.detail)}</p></div>`).join('')+
    '<div class="chatActions">'+btn('cancelWrite','取消','','outline')+
    btn('applyAgent',staged.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+staged.preview.length+' 项','check','primary')+'</div>';

@@ -106,7 +106,7 @@ function localSize(){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.9.1',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ fullPage('用户中心 · 磨磨唧记 1.9.2',field('昵称','name',data.name,'text','required maxlength="25"')+`
  ${native?btn('guide','权限引导','settings','guideLink'):''}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
@@ -170,7 +170,7 @@ function tagManager(){
 function alerts(){
  const a=data.reviewAlerts;
  popup('系统提醒',`<div id="permission"></div>
- ${field('响铃时长（秒）','seconds',a.seconds||30,'number','required min="5" max="180" step="1"')}<small>响铃使用系统闹钟音量，支持停止或延后 5 分钟。保存后再测试。</small>
+ ${field('响铃时长（秒）','seconds',a.seconds||30,'number','required min="5" max="180" step="1"')}<small>使用系统闹钟音量。点通知可关闭或延后 5 分钟。</small>
  <h2>复盘提醒</h2>${channelSelect(a.channel)}
  ${[['month','每月最后一天'],['quarter','每季度最后一天'],['year','每年 12 月 31 日']].map(([v,l],i)=>`<label class="switch"><span>${['月度','季度','年度'][i]}复盘<small>${l}</small></span><input type="checkbox" name="${v}" ${a[v]?'checked':''}></label>`).join('')}
  ${field('提醒时间（北京时间）','time',a.time,'time','required')}
@@ -277,6 +277,7 @@ function permissionSteps(){
  return [
   {id:'notify',label:'通知',text:'接收任务、习惯和复盘提醒',ok:Rixu.enabled()&&state.enabled,run:()=>Rixu.permission()},
   {id:'alarm',label:'闹钟与提醒',text:'锁屏时按时响铃',ok:Rixu.exact(),run:()=>Rixu.exactSettings()},
+  ...(state.fullScreen===false?[{id:'fullScreen',label:'锁屏响铃页',text:'可选 · 锁屏时显示关闭和延后按钮',ok:false,manual:true,run:()=>Rixu.fullScreenSettings()}]:[]),
   ...(rest===-1?[]:[{id:'usage',label:'睡眠自动估算',text:'使用情况访问 · 读取息屏、解锁时间',ok:rest===2,run:()=>Rixu.restEnable(true)}]),
   {id:'power',label:'后台运行',text:state.restricted?'后台受限，请在系统中放行':'按需检查自启动与电池限制',ok:false,manual:!state.restricted,run:()=>Rixu.appSettings()}
  ]

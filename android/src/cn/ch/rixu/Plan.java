@@ -11,6 +11,7 @@ final class Plan {
     static final class Entry {
         final long at;
         String channel="message";
+        int maxRepeats=2;
         final String key,target,title,body;
         Entry(LocalDateTime time, String target, String title, String body) {
             this.at=time.toInstant(ZONE).toEpochMilli();
@@ -52,10 +53,11 @@ final class Plan {
             if(mode.isEmpty())continue;
             boolean start="start".equals(mode);
             String date=start?t.getString("date")+"T"+t.getString("time"):t.getString("due");
-            LocalDateTime when=LocalDateTime.parse(date).minusMinutes(t.getInt("lead"));
+            LocalDateTime when=LocalDateTime.parse(date).minusMinutes(t.optInt("lead",0));
             Entry e=new Entry(when,"task:"+t.getString("id"),t.getString("title"),
                     (start?"开始 · ":"截止 · ")+date.replace('T',' '));
             e.channel=t.optString("channel","message");
+            e.maxRepeats=Math.min(10,Math.max(0,t.optInt("maxRepeats",2)));
             if(e.at>=now-2*HOUR)entries.add(e);
         }
     }

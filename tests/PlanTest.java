@@ -30,6 +30,21 @@ public class PlanTest {
     expect(doc,"2028-02-28T12:30:00");
     expect(doc,"2028-02-29T12:30:00","review:2028-02");
     tasks.getJSONObject(0).put("channel","ring");
+    tasks.getJSONObject(0).put("maxRepeats",0);
+    Plan.Entry first=Plan.read(doc,utc(yearEnd)).get(0);
+    if(first.maxRepeats!=0)throw new AssertionError("Explicit zero must be preserved");
+    RingRound round=new RingRound(0,0);
+    if(round.respond(true,first.maxRepeats,0)!=null)throw new AssertionError("No repeats");
+    for(int i=0;i<2;i++){
+      long now=utc(yearEnd)+300000L*i;
+      if(!round.accepts(i)||round.accepts(i-1))throw new AssertionError("Stale button");
+      if(round.respond(false,2,now)!=null)throw new AssertionError("Close means stop");
+      RingRound snooze=RingRound.read(round.respond(true,2,now).encode());
+      if(snooze.accepts(i)||snooze.next!=now+300000L||snooze.number!=i+1)
+        throw new AssertionError("Wrong snooze");
+      round=new RingRound(snooze.number,0);
+    }
+    if(round.respond(true,2,0)!=null)throw new AssertionError("Third press must stop");
     doc.getJSONObject("reviewAlerts").put("channel","email");
     for(Plan.Entry e:Plan.read(doc,utc(yearEnd))){
       String channel=e.target.startsWith("review:")?"email":e.target.equals("task:a")?"ring":"message";

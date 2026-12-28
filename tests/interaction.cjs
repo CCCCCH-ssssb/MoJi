@@ -65,7 +65,11 @@ const check=async()=>{
  const staged=t.stageActions([{skill:'sleep',start:'2044-03-01T22:30',end:'2044-03-02T06:45'}],new Set());
  assert.equal(staged.d.sleep.at(-1).minutes,495);assert.equal(t.data.sleep.length,1);
  await page('board');await click('editTask',t.data.tasks[2].id);assert.equal(form().channel.value,'message');
- fill('time','10:30');fill('remind','start');fill('channel','ring');await save();
+ fill('time','10:30');fill('remind','start');
+ assert.equal(form().lead.value,'0');assert.ok(form().maxRepeats.parentElement.hidden);
+ fill('channel','ring');assert.ok(!form().maxRepeats.parentElement.hidden);
+ fill('maxRepeats','0');await save();
+ assert.equal(t.data.tasks[2].maxRepeats,0);
  assert.equal(t.data.tasks[2].channel,'ring');
  await click('settings','','header ');await click('alerts');fill('channel','email');await save();
  assert.equal(t.data.reviewAlerts.channel,'email');
@@ -400,7 +404,9 @@ async function checkChats(){
  await send('查账');respond('非法读取',{read:{...read,categories:['promptTags']}});
  assert.ok(!$('.readCard'));assert.equal(calls,before+1);
  await send('今天的开销');respond('核对一下',{read});
- assert.match($('.readCard').textContent,/49\.94/);await click('allowRead');
+ assert.equal($('.readCard pre'),null);
+ assert.match($('.readCard .shareRow').textContent,/raw-only/);
+ assert.match($('.readCard .shareRow').textContent,/¥49\.94/);await click('allowRead');
  assert.equal(request().records.expenses[0].amount,'49.94');respond('今天花了 49.94 元');
  assert.ok(!history.includes('raw-only'));assert.ok(!history.includes('cents'));
  await send('把刚才那笔删掉');assert.equal(request().history[1].content,'今天花了 49.94 元');
@@ -458,6 +464,14 @@ async function checkTools(){
  await click('stopReply');assert.equal(form().ask.value,'测试');
  t.agentReply(query[0],'answer',JSON.stringify({answer:'late',actions:batch}));
  assert.ok(!$('[data-act=applyAgent]'));
+ await send();
+ const formatted='**结论**\n\n- 记录 <img src=x>\n- 复盘\n\n1. 明天继续';
+ const output=JSON.stringify({answer:formatted,actions:[]});
+ emit(output.slice(0,13));emit(output.slice(13));
+ assert.equal($('#agentStatus strong').textContent,'结论');
+ assert.equal(all('#agentStatus li').length,3);assert.equal($('#agentStatus img'),null);
+ t.agentReply(query[0],'answer',output);
+ assert.equal($('#agentStatus ol li').textContent,'明天继续');
  await send();t.agentReply(query[0],'error','余额不足｜稍后重试');
  assert.match($('.aiFailure').textContent,/余额不足/);assert.equal(form().ask.value,'测试');
  await click('retryAI');t.agentReply(query[0],'answer',JSON.stringify({answer:'确认',actions:batch}));

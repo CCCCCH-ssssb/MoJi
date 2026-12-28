@@ -553,7 +553,7 @@ aside .centerNew{margin:10px auto}
 .ctxChecks label{display:flex;align-items:center}
 .ctxChecks input{appearance:auto;width:18px;min-height:18px;height:18px;accent-color:var(--pine)}
 #contextPanel .hint{margin:10px 0}
-#ctxPreview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+#ctxPreview .shareList{max-height:180px}
 #agentStatus,.proposal p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:.92rem;scroll-margin-top:80px}
 #agentStatus:empty,#changes:empty{display:none}
 #changes{display:grid;gap:10px}
@@ -706,7 +706,7 @@ header.centerHead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0
 .providerKey span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .agentPage .fields .promptBox{flex:1 0 auto;display:flex;flex-direction:column;min-height:145px;transition:border-color .15s}
 .agentPage .promptBox:focus-within{border-color:var(--pine)}
-.agentPage .promptBox textarea{flex:1 0 75px;resize:none;min-height:74px;line-height:1.65}
+.agentPage .promptBox textarea{flex:1 0 auto;resize:none;min-height:92px;line-height:1.65;max-height:max(150px,65vh);overflow-y:auto}
 .agentPage .fields>.hint{font-size:.78rem;line-height:1.5}
 .agentPage footer{flex:none;border-top:1px solid var(--line);padding:10px 0;position:static;box-shadow:none}
 .agentPage footer button{flex:1}
@@ -717,7 +717,7 @@ header.centerHead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0
  .agentPage footer{padding:6px 0}
  .agentPage .fields .promptBox{min-height:122px}
  .agentPage .promptBox .between{padding:0}
- .agentPage .promptBox textarea{min-height:60px;flex-basis:60px}
+ .agentPage .promptBox textarea{min-height:92px;max-height:max(128px,48vh)}
 }
 
 

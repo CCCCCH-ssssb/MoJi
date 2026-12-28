@@ -5,6 +5,7 @@ import android.content.*;
 import android.media.*;
 import android.os.*;
 import org.json.JSONObject;
+import android.view.KeyEvent;
 
 /** One audio stream even if several reminders fall on the same minute. */
 public final class AlarmSound extends Service {
@@ -17,21 +18,24 @@ public final class AlarmSound extends Service {
     private Intent active;
     static int number(Intent i){return i.getStringExtra("key").hashCode()|1;}
     static PendingIntent action(Context c,Intent i,String action){
-        Intent copy=new Intent(i).setClass(c,Scheduler.class).setAction(action+i.getStringExtra("key"));
+        String occurrence=i.getStringExtra("key")+":"+i.getIntExtra("round",0);
+        Intent copy=new Intent(i).setClass(c,Scheduler.class).setAction(action+occurrence);
         return PendingIntent.getBroadcast(c,0,copy,Scheduler.FLAGS);
     }
     static Notification build(Context c,Intent i,boolean playing,boolean fallback){
-        String key=i.getStringExtra("key");
-        Intent open=new Intent(c,Main.class).setAction("cn.ch.rixu.OPEN."+key).putExtra("target",i.getStringExtra("target"));
+        PendingIntent controls=PendingIntent.getActivity(c,0,RingActivity.intent(c,i),Scheduler.FLAGS);
+        boolean more=canDefer(i);
         Notification.Builder b=new Notification.Builder(c,fallback?FALLBACK:Scheduler.RING)
             .setSmallIcon(R.drawable.notice).setColor(0xff15634f)
-            .setContentTitle(i.getStringExtra("title")).setContentText(i.getStringExtra("body"))
-            .setContentIntent(PendingIntent.getActivity(c,0,open,Scheduler.FLAGS))
-            .setAutoCancel(!playing).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setContentTitle(i.getStringExtra("title"))
+            .setContentText(more?"点此关闭或延后 5 分钟":"点此关闭 · 本次不再重复")
+            .setContentIntent(controls)
+            .setAutoCancel(false).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_ALARM).setOnlyAlertOnce(!fallback);
-        if(playing)b.addAction(new Notification.Action.Builder(null,"停止",action(c,i,STOP)).build())
-                    .setDeleteIntent(action(c,i,STOP));
-        b.addAction(new Notification.Action.Builder(null,"延后 5 分钟",action(c,i,DEFER)).build());
+        if(playing&&fullScreenAllowed(c))b.setFullScreenIntent(controls,true);
+        b.addAction(new Notification.Action.Builder(null,"关闭",action(c,i,STOP)).build())
+            .setDeleteIntent(action(c,i,STOP));
+        if(more)b.addAction(new Notification.Action.Builder(null,"延后 5 分钟",action(c,i,DEFER)).build());
         return b.build();
     }
     static void audio(Context c,String result){
@@ -52,34 +56,69 @@ public final class AlarmSound extends Service {
             nm.notify(number(i),build(c,i,false,true));
         }
     }
+    private static AlarmSound instance;
+    static boolean fullScreenAllowed(Context c){
+        return Build.VERSION.SDK_INT<34||c.getSystemService(NotificationManager.class).canUseFullScreenIntent();
+    }
+    static boolean canDefer(Intent i){
+        return i.getIntExtra("round",0)<i.getIntExtra("limit",2);
+    }
     static void receive(Context c,Intent i){
-        String act=i.getAction();
-        if(act.startsWith(AGAIN)){
+        if(i.getAction().startsWith(AGAIN)){
+            // A pending v1.9.1 snooze arriving after an upgrade.
             try{
-                String key=i.getStringExtra("key");
-                if(!"ring".equals(key)){
-                    boolean valid=false;
-                    for(Plan.Entry e:Plan.read(new JSONObject(Store.load(c)),System.currentTimeMillis()))
-                        if(e.key.equals(key)&&"ring".equals(e.channel)){valid=true;break;}
-                    if(!valid)return;
+                for(Plan.Entry e:Plan.read(new JSONObject(Store.load(c)),System.currentTimeMillis())){
+                    if(e.key.equals(i.getStringExtra("key"))&&"ring".equals(e.channel)){
+                        Scheduler.alert(c,e.key,e.title,e.body,e.target,e.maxRepeats,1);
+                        break;
+                    }
                 }
-                start(c,i);
             }catch(Exception ignored){}
             return;
         }
-        if(act.startsWith(DEFER)){
-            Scheduler.schedule(c,System.currentTimeMillis()+300000L,action(c,i,AGAIN),true);
-        }
-        if(instance!=null&&instance.active!=null&&number(i)==number(instance.active))instance.finish(false);
-        c.getSystemService(NotificationManager.class).cancel(number(i));
+        Scheduler.respond(c,i,i.getAction().startsWith(DEFER));
     }
-    private static AlarmSound instance;
+    // The service, activity and hardware key handler all run on the main looper.
+    static void dismiss(Context c,String key){
+        Runnable stop=()->{
+            if(instance!=null&&instance.active!=null&&key.equals(instance.active.getStringExtra("key")))
+                instance.finish(false);
+            c.getSystemService(NotificationManager.class).cancel(key.hashCode()|1);
+            RingActivity.close(key);
+        };
+        if(Looper.myLooper()==Looper.getMainLooper())stop.run();
+        else new Handler(Looper.getMainLooper()).post(stop);
+    }
+    static boolean volume(KeyEvent event){
+        int code=event.getKeyCode();
+        return code==KeyEvent.KEYCODE_VOLUME_DOWN||code==KeyEvent.KEYCODE_VOLUME_UP;
+    }
+    static boolean handleKey(KeyEvent event){
+        if(instance==null||instance.active==null||!volume(event))return false;
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)
+            Scheduler.respond(instance,instance.active,true);
+        return true;
+    }
+    static void showActive(Main main){
+        if(instance!=null&&instance.active!=null&&Scheduler.current(main,instance.active)){
+            try{main.startActivity(RingActivity.intent(main,instance.active));}
+            catch(SecurityException ignored){/* The notification remains available. */}
+        }
+    }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent i,int flags,int startId){
         instance=this;
-        if(active!=null)release(true);
+        if(!Scheduler.current(this,i)){
+            if(active==null)stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if(active!=null){
+            RingActivity.close(active.getStringExtra("key"));
+            release(true);
+        }
         active=i;
         startForeground(number(i),build(this,i,true,false));
+        if(Main.visible!=null)showActive(Main.visible);
         audio(this,"响铃服务已启动");
         int seconds=30;
         try{seconds=new JSONObject(Store.load(this)).getJSONObject("reviewAlerts").optInt("seconds",30);}catch(Exception ignored){}
@@ -110,6 +149,10 @@ public final class AlarmSound extends Service {
             active=null;
         }
     }
-    private void finish(boolean keep){release(keep);stopSelf();}
+    private void finish(boolean keep){
+        if(active!=null)RingActivity.close(active.getStringExtra("key"));
+        release(keep);
+        stopSelf();
+    }
     @Override public void onDestroy(){release(false);instance=null;super.onDestroy();}
 }

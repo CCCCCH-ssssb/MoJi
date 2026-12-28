@@ -32,8 +32,7 @@ public final class Scheduler extends BroadcastReceiver {
     }
     static void show(Context c,String key,String title,String body,String target,boolean ring){
         if(ring){
-            AlarmSound.start(c,new Intent().putExtra("key",key).putExtra("title",title)
-                .putExtra("body",body).putExtra("target",target));
+            alert(c,key,title,body,target,2,0);
             return;
         }
         Intent open=new Intent(c,Main.class).setAction("cn.ch.rixu.OPEN."+key).putExtra("target",target);
@@ -44,6 +43,49 @@ public final class Scheduler extends BroadcastReceiver {
             .setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_REMINDER).build();
         c.getSystemService(NotificationManager.class).notify(key,1,notice);
+    }
+    private static SharedPreferences rounds(Context c){
+        return c.getSharedPreferences("ring-rounds",Context.MODE_PRIVATE);
+    }
+    static void alert(Context c,String key,String title,String body,String target,int limit,int round){
+        rounds(c).edit().putString(key,new RingRound(round,0).encode()).commit();
+        AlarmSound.start(c,new Intent().putExtra("key",key).putExtra("title",title)
+            .putExtra("body",body).putExtra("target",target).putExtra("limit",limit).putExtra("round",round));
+    }
+    static boolean current(Context c,Intent i){
+        String key=i.getStringExtra("key");
+        if(key==null)return false;
+        RingRound state=RingRound.read(rounds(c).getString(key,null));
+        return state!=null && state.accepts(i.getIntExtra("round",0));
+    }
+    // Reuse the same system alarm slots for snoozes, including after a reboot.
+    static synchronized void respond(Context c,Intent i,boolean defer){
+        String key=i.getStringExtra("key");
+        if(!current(c,i))return;
+        RingRound round=RingRound.read(rounds(c).getString(key,null));
+        RingRound next=round.respond(defer,i.getIntExtra("limit",2),System.currentTimeMillis());
+        rounds(c).edit().putString(key,next==null?null:next.encode()).commit();
+        AlarmSound.dismiss(c,key);
+        if(next!=null)sync(c);
+    }
+    private static void reconcile(Context c,List<Plan.Entry> entries,long now,Set<Long> times,boolean enabled){
+        Map<String,Plan.Entry> active=new HashMap<>();
+        for(Plan.Entry e:entries)if("ring".equals(e.channel))active.put(e.key,e);
+        for(Map.Entry<String,?> item:rounds(c).getAll().entrySet()){
+            String key=item.getKey();
+            RingRound round=RingRound.read((String)item.getValue());
+            Plan.Entry e=active.get(key);
+            boolean test="ring".equals(key);
+            if(!enabled || (!test && (e==null || round.next>0 && round.number>e.maxRepeats))){
+                rounds(c).edit().remove(key).apply();
+                AlarmSound.dismiss(c,key);
+            }else if(round.next>now){
+                times.add(round.next);
+            }else if(round.next>0){
+                if(test)alert(c,key,"磨磨唧记 · 铃声测试","使用系统闹钟音量","",2,round.number);
+                else alert(c,key,e.title,e.body,e.target,e.maxRepeats,round.number);
+            }
+        }
     }
     static final String BELL="cn.ch.rixu.BELL";
     static final String BACKUP="cn.ch.rixu.BACKUP";
@@ -85,7 +127,7 @@ public final class Scheduler extends BroadcastReceiver {
             PendingIntent pi=PendingIntent.getBroadcast(c,7,new Intent(c,Scheduler.class).setAction(ALARM),FLAGS);
             TreeSet<Long> times=new TreeSet<>();
             String raw=Store.load(c);
-            if(raw.isEmpty())return;
+            if(raw.isEmpty())raw="{\"tasks\":[]}";
             long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
             boolean notifications=enabled(c),rings=ringEnabled(c);
             SharedPreferences seen=c.getSharedPreferences("recent-alerts",Context.MODE_PRIVATE);
@@ -102,7 +144,9 @@ public final class Scheduler extends BroadcastReceiver {
                     triggered(status,trial,now,action);
                 }
             }
-            for(Plan.Entry e:Plan.read(new JSONObject(raw),now)) {
+            List<Plan.Entry> entries=Plan.read(new JSONObject(raw),now);
+            reconcile(c,entries,now,times,rings);
+            for(Plan.Entry e:entries) {
                 boolean ring="ring".equals(e.channel),mail="email".equals(e.channel);
                 if(seen.contains(e.key)||(!mail&&!(ring?rings:notifications)))continue;
                 if(e.at>now){
@@ -112,8 +156,10 @@ public final class Scheduler extends BroadcastReceiver {
                     if(mail){
                         if(!MailJob.queue(c,e.key))show(c,e.key,"邮件未排入队列",e.title,e.target);
                     }else{
-                        show(c,e.key,e.title,e.body,e.target,ring);
-                        if(ring)triggered(status,e.at,now,action);
+                        if(ring){
+                            alert(c,e.key,e.title,e.body,e.target,e.maxRepeats,0);
+                            triggered(status,e.at,now,action);
+                        }else show(c,e.key,e.title,e.body,e.target);
                     }
                     edit.putLong(e.key,now);
                 }

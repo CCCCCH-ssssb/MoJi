@@ -86,7 +86,7 @@ function editOccurrence(source,t,v,date,goals){
  if(!source)return scheduledCopy(v,date,goals,true);
  const row=scheduledCopy(source,date,goals);
  if(source.id===t.id)Object.assign(row,{done:v.done,finished:v.finished,failedAt:v.failedAt,reason:v.reason});
- for(const key of ['title','tag','time','duration','memo','remind','channel','lead']){
+ for(const key of ['title','tag','time','duration','memo','remind','channel','lead','maxRepeats']){
   if(v[key]!==t[key])row[key]=v[key]
  }
  if(JSON.stringify(v.labels)!==JSON.stringify(t.labels))row.labels=v.labels;

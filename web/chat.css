@@ -29,7 +29,7 @@
 .chatPage .compose .aiExamples{margin:4px 0 9px}
 .chatPage .fields .compose .promptBox{min-height:0;padding:7px 11px;border:1px solid #bfd9cc;box-shadow:0 3px 13px #1b533b09;border-radius:18px}
 .chatPage .fields .compose .promptBox:focus-within{border-color:var(--pine)}
-.chatPage .compose .promptBox textarea{flex:none;min-height:39px;max-height:136px;padding:5px 2px;line-height:1.55;overflow:auto}
+.chatPage .compose .promptBox textarea{flex:none;min-height:39px;max-height:clamp(105px,30vh,208px);padding:5px 2px;line-height:1.55;overflow:auto}
 .chatPage .compose #photoBox img{width:60px;height:54px}
 .composerBar .textbtn{font-size:.85rem;font-weight:500;gap:5px;padding:6px 4px}
 .sendChat{margin-left:auto;border-radius:22px;min-width:36px;height:36px;padding:0 9px;background:var(--pine);color:white}
@@ -44,7 +44,19 @@
 .readHeading{color:var(--pine);font-weight:650;font-size:.97rem;margin-bottom:8px}
 .readCard small{display:block;color:var(--sub)}
 .readCard summary{cursor:pointer;color:var(--pine);font-size:.84rem;padding:6px 0}
-.readCard pre{max-height:26dvh;overflow:auto;white-space:pre-wrap;font-size:.78rem}
+.shareList{max-height:30vh;overflow:auto;margin:8px 0;background:white;border:1px solid var(--line);border-radius:12px;padding:0 10px}
+.shareRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:9px 0;font-size:.85rem;line-height:1.48}
+.shareRow+.shareRow{border-top:1px solid var(--line)}
+.shareRow span,.shareRow p{white-space:pre-wrap;overflow-wrap:anywhere}
+.shareRow small{display:block;color:var(--sub);font-size:.76rem;margin-top:2px}
+.shareRow b{color:var(--pine);align-self:center;font-variant-numeric:tabular-nums;max-width:35vw}
+.shareRow p{grid-column:1/-1;margin:0}
+.aiText{white-space:normal;overflow-wrap:anywhere}
+.aiText p,.aiText ul,.aiText ol{white-space:pre-wrap;margin:0;padding:0}
+.aiText ul,.aiText ol{padding-left:1.55em}
+.aiText li+li{margin-top:.25em}
+.aiText :is(p,ul,ol)+:is(p,ul,ol){margin-top:.55em}
+.aiText li::marker,.aiText strong{color:var(--pine);font-weight:650}
 .moneyCheck{justify-content:space-between;margin:6px 0;color:var(--pine)}
 .moneyCheck strong{font-size:1.1rem}
 .chatActions{justify-content:flex-end;gap:9px;margin-top:9px;flex-wrap:wrap}
@@ -64,10 +76,10 @@
 .chatRow small{color:var(--sub);font-size:.78rem}
 .chatRow [data-remove]{color:#ba5454}
 @media(max-height:580px){
- .chatPage .compose{max-height:44%}
+ .chatPage .compose{max-height:62%}
  .chatPage .chatBar{padding:2px 0}
  .chatPage .compose:focus-within .aiExamples,.chatPage .compose:focus-within .aiTools{display:none}
- .chatPage .compose .promptBox textarea{max-height:65px}
+ .chatPage .compose .promptBox textarea{max-height:clamp(91px,31vh,156px)}
  .chatPage #editor .compose{padding-bottom:3px}
  .chatPage .chatWelcome{margin:8px auto}
  .chatWelcome>div{display:none}

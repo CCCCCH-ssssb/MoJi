@@ -98,7 +98,7 @@ function renderConversation(){
  const question=q=>`<div class="userBubble">${esc(q.question)}${q.photo?'<small>已附照片</small>':''}</div>`;
  box.innerHTML=c.turns.map(t=>question(t)+
   (t.scope?`<div class="sharedScope">${ic('check',15)}${esc(t.scope)}</div>`:'')+
-  `<div class="response">${esc(t.answer)}</div>`+
+  `<div class="response">${answerHTML(t.answer)}</div>`+
   (t.outcome?`<small class="writeResult">${esc(t.outcome)}</small>`:'')).join('')+
   (s.turn?question(s.turn):'');
  if(!box.childElementCount)box.innerHTML=`<div class="chatWelcome"><div>${ic('spark',28)}</div><h2>今天想聊点什么？</h2><p>我可以帮你记账、安排任务、复盘习惯。<br>查记录先征得允许，写入前由你确认。</p></div>`;
@@ -133,9 +133,7 @@ function showChat(existing,initial=''){
  $('#editor footer').remove();
  agentSession={id:id(),provider,ready,photo:'',busy:false,chat};
  aiTabs(true);
- const input=$('#askText');
- input.oninput=()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,136)+'px'};
- input.oninput();
+ fitComposer();
  drawPrompts();renderConversation()
 }
 function setAttachment(req){

@@ -10,7 +10,7 @@ const taskBy=(k,d=data)=>findTask(d.tasks,k)?.task;
 const eventTime=t=>t.time?(t.duration?t.time+'–'+(toMin(t.time)+t.duration>=1440?'次日':'')+hm(toMin(t.time)+t.duration):t.time):'';
 const pending=t=>!t.done&&!t.failedAt;
 const isLate=t=>pending(t)&&t.due&&t.due<dateTime();
-const baseTask=()=>({failedAt:'',reason:'',duration:0,due:'',finished:'',subs:[],remind:'',lead:10,channel:'message'});
+const baseTask=()=>({failedAt:'',reason:'',duration:0,due:'',finished:'',subs:[],remind:'',lead:0,maxRepeats:2,channel:'message'});
 // 主任务始终留在根数组，子任务只在编辑、日程和导出时展开。
 function findTask(items,key,parent=null){
  for(const task of items){
@@ -52,6 +52,7 @@ function validTask(t,d,unique,date,moment){
   Array.isArray(t.labels)&&t.labels.every(x=>typeof x==='string'&&x.trim()&&x.length<=24)&&
   Number.isInteger(t.duration)&&t.duration>=0&&t.duration<=1440&&(!t.duration||t.time)&&
   (t.due===''||moment(t.due))&&['','start','due'].includes(t.remind)&&(!t.remind||(t.remind==='start'?t.time:t.due))&&
+  Number.isInteger(t.maxRepeats??2)&&(t.maxRepeats??2)>=0&&(t.maxRepeats??2)<=10&&
   [0,10,30,60,1440].includes(t.lead)&&Array.isArray(t.subs)&&
   t.subs.every(s=>validTask(s,d,unique,date,moment))
 }
@@ -148,7 +149,8 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
  '<div class="durationfields">'+field('时长（分钟）','duration',t?.duration||slot?.duration||'','number','placeholder="可选" min="0" max="1440" step="1" inputmode="numeric"') +
  '<div class="durationbar">'+[15,30,60,90,120].map(n=>btn('duration',n+' 分钟','','',n)).join('')+'</div></div>'+field('截止时间（可选）','due',t?.due,'datetime-local')+
  '<div class="subfields"><span class="label">子任务</span>'+existing+'<div id="subeditor"></div>'+btn('insertSub','添加子任务','plus','subadd')+'</div>'+
- scheduleFields(schedule,date)+'<div class="pair">'+select('系统提醒','remind',[['','不提醒'],['start','按开始时间'],['due','按截止时间']],t?.remind||'')+select('提醒时间','lead',[['0','准时'],['10','提前 10 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['1440','提前 1 天']],String(t?.lead??10))+'</div>'+channelSelect(t?.channel)+'<p class="hint" id="mailhint"></p>'+
+ scheduleFields(schedule,date)+'<div class="pair">'+select('系统提醒','remind',[['','不提醒'],['start','按开始时间'],['due','按截止时间']],t?.remind||'')+select('提醒时间','lead',[['0','准时'],['10','提前 10 分钟'],['30','提前 30 分钟'],['60','提前 1 小时'],['1440','提前 1 天']],String(t?.remind?t.lead:0))+'</div>'+
+ channelSelect(t?.channel)+select('最多允许重复次数','maxRepeats',Array.from({length:11},(_,i)=>[String(i),i?i+' 次':'0 次 · 不重复']),String(t?.maxRepeats??2))+'<p class="hint" id="mailhint"></p>'+
  select('任务分类','tag',data.categories.map(c=>[c.name,c.name]),t?.tag||parent?.tag||mainTag())+
  field('标签','labels',t?.labels.join(' ')||'','text','placeholder="多个标签用空格分隔"')+
  select('关联目标','goal',taskGoalOptions(date),t?.goal||link)+'<p class="hint" id="goalhint"></p>'+area('备注','memo',t?.memo||'','可选'),async(f,fd)=>{
@@ -161,7 +163,7 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
  const v={
   ...t,title:validateTitle(f.title),tag:validateTitle(f.tag),labels:parseLabels(f.labels),
   date:f.date,time:f.time,duration,due:f.due,goal:f.goal||'',memo:f.memo,subs,
-  remind:f.remind,channel:f.channel,lead:+f.lead,done,
+  remind:f.remind,channel:f.channel,lead:+f.lead,maxRepeats:+f.maxRepeats,done,
   finished:done?(t.done?t.finished:dateTime()):'',
   failedAt:failed?(t.failedAt||dateTime()):'',reason:failed?f.reason.trim():''
  };
@@ -209,7 +211,11 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
  form.channel.onchange=form.remind.onchange=()=>{
   form.lead.parentElement.hidden=!form.remind.value;
   form.channel.parentElement.hidden=!form.remind.value||form.state?.value&&form.state.value!=='todo';
-  $('#mailhint').textContent=form.channel.parentElement.hidden?'':channelHint(form.channel.value)
+  const ringing=!form.channel.parentElement.hidden&&form.channel.value==='ring';
+  form.maxRepeats.parentElement.hidden=!ringing;
+  $('#mailhint').textContent=ringing
+   ?'响铃页按音量键可延后 5 分钟，用完次数后直接停铃。点「关闭」不再重复。'
+   :form.channel.parentElement.hidden?'':channelHint(form.channel.value)
  };form.remind.onchange();
  form.date.onchange=()=>{if(!form.date.value)return;const s=form.date.value,old=form.goal.value;form.goal.innerHTML=taskGoalOptions(s).map(([k,l])=>'<option value="'+k+'" '+(k===old?'selected':'')+'>'+esc(l)+'</option>').join('');hint()};
  bindSchedule(editor,t,schedule);

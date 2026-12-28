@@ -113,8 +113,18 @@ public final class Main extends Activity {
     @Override protected void onStop(){
         super.onStop();notes.background();
     }
+    static Main visible;
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        return AlarmSound.handleKey(event)||super.dispatchKeyEvent(event);
+    }
+    @Override protected void onPause(){
+        if(visible==this)visible=null;
+        super.onPause();
+    }
     @Override protected void onResume(){
         super.onResume();refresh();
+        visible=this;
+        AlarmSound.showActive(this);
         if(ready)js("window.appResumed && appResumed()");
     }
     @Override public void onBackPressed(){
@@ -216,7 +226,8 @@ public final class Main extends Activity {
             SharedPreferences st=Scheduler.state(Main.this);
             JSONObject o=new JSONObject();
             try{
-                o.put("enabled",Scheduler.ringEnabled(Main.this)).put("next",st.getLong("next",0))
+                o.put("fullScreen",AlarmSound.fullScreenAllowed(Main.this))
+                 .put("enabled",Scheduler.ringEnabled(Main.this)).put("next",st.getLong("next",0))
                  .put("mode",st.getString("mode","")).put("trial",st.getLong("trial",0))
                  .put("due",st.getLong("due",0)).put("backup",st.getBoolean("backup",false))
                  .put("audioAt",st.getLong("audioAt",0)).put("audio",st.getString("audio",""))
@@ -228,6 +239,10 @@ public final class Main extends Activity {
             return o.toString();
         }
         @JavascriptInterface public void trial(boolean enable){Scheduler.trial(getApplicationContext(),enable);}
+        @JavascriptInterface public void fullScreenSettings(){
+            if(Build.VERSION.SDK_INT>=34)runOnUiThread(()->launch(new Intent(
+                Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())),15));
+        }
         @JavascriptInterface public void appSettings(){
             runOnUiThread(()->launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())),15));
         }
