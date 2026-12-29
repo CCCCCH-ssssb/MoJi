@@ -41,7 +41,10 @@ function readLocal(){
 function persist(next){
  for(const r of next.health)if(r.kind==='exercise')r.classified=sportType(r);
  const raw=JSON.stringify(next);
- if(native){if(!Rixu.write(raw))throw Error('写入失败，请检查可用空间，再导出备份')}
+ if(native){if(!Rixu.write(raw)){
+  if(syncWidgetChanges())throw Error('桌面数据已同步，请核对后重试');
+  throw Error('写入失败，请检查可用空间，再导出备份')
+ }}
  else localStorage.setItem(localKey,raw);
 }
 function reload(){
@@ -106,8 +109,8 @@ function localSize(){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.9.2',field('昵称','name',data.name,'text','required maxlength="25"')+`
- ${native?btn('guide','权限引导','settings','guideLink'):''}
+ fullPage('用户中心 · 磨磨唧记 1.10.0',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ ${btn('preferences','设置','settings','guideLink')}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
  <div class="storage"><b>${native?'本机加密数据':'浏览器本地数据'} · ${localSize()}</b>
@@ -169,22 +172,25 @@ function tagManager(){
 }
 function alerts(){
  const a=data.reviewAlerts;
- popup('系统提醒',`<div id="permission"></div>
+ popup('系统提醒',`
  ${field('响铃时长（秒）','seconds',a.seconds||30,'number','required min="5" max="180" step="1"')}<small>使用系统闹钟音量。点通知可关闭或延后 5 分钟。</small>
+ <label class="switch"><span>后台音量变化时顺延<small>仅响铃期间监听，音量到边界或部分系统可能无法感知。</small></span><input type="checkbox" name="volumeKey" ${a.volumeKey!==false?'checked':''}></label>
+ <label class="switch"><span>息屏时顺延<small>包括自动息屏，无法区分电源键。已锁屏时请用音量键或通知。</small></span><input type="checkbox" name="screenOff" ${a.screenOff?'checked':''}></label>
  <h2>复盘提醒</h2>${channelSelect(a.channel)}
  ${[['month','每月最后一天'],['quarter','每季度最后一天'],['year','每年 12 月 31 日']].map(([v,l],i)=>`<label class="switch"><span>${['月度','季度','年度'][i]}复盘<small>${l}</small></span><input type="checkbox" name="${v}" ${a[v]?'checked':''}></label>`).join('')}
  ${field('提醒时间（北京时间）','time',a.time,'time','required')}
- <p class="hint">已经写过的周期不再提醒。单条任务可在编辑时按开始或截止时间单独设置提醒。</p>`,f=>change(d=>{if(f.month||f.quarter||f.year)checkChannel(f.channel);d.reviewAlerts={seconds:+f.seconds,channel:f.channel,month:!!f.month,quarter:!!f.quarter,year:!!f.year,time:f.time}},'复盘提醒已保存'));
+ <p class="hint">已经写过的周期不再提醒。单条任务可在编辑时按开始或截止时间单独设置提醒。</p>`,f=>change(d=>{if(f.month||f.quarter||f.year)checkChannel(f.channel);d.reviewAlerts={volumeKey:!!f.volumeKey,screenOff:!!f.screenOff,seconds:+f.seconds,channel:f.channel,month:!!f.month,quarter:!!f.quarter,year:!!f.year,time:f.time}},'复盘提醒已保存'));
  updatePermission()
 }
 function updatePermission(){
+ window.refreshReminderPrompt?.();
  if($('#guideBox'))drawGuide();
  const el=$('#permission');if(!el)return;
  if(!native){el.innerHTML='<p class="hint">系统通知仅在安卓安装版生效。</p>';return}
  const on=Rixu.enabled(),exact=Rixu.exact(),s=Rixu.alarmState?JSON.parse(Rixu.alarmState()):{enabled:on};
  const wall=n=>new Date(n+28800000).toISOString().slice(5,16).replace('T',' ');
  const testing=s.trial>Date.now(),expanded=el.querySelector('details')?.open;
- el.innerHTML=`<div class="storage alarmHelp"><div class="between"><b>${!on||!s.enabled?'通知未全部开启':!exact?'普通定时可能延迟':'通知与精确定时已开启'}</b>${btn('guide','权限引导','','textbtn')}</div>
+ el.innerHTML=`<div class="storage alarmHelp"><div class="between"><b>${!on||!s.enabled?'通知未全部开启':!exact?'普通定时可能延迟':'通知与精确定时已开启'}</b></div>
  ${s.volume===0?'<p class="hint">当前闹钟音量为零</p>':''}
  ${s.error?'<p class="hint">定时登记异常，请检查系统设置</p>':s.next?'<p class="hint">下次响铃 '+wall(s.next)+' · '+esc(s.mode)+'</p>':''}
  <details ${expanded?'open':''}><summary>提醒诊断与测试</summary>
@@ -195,6 +201,7 @@ function updatePermission(){
  <small>允许后台运行、自启动，并检查闹钟音量。精确响铃可能显示系统闹钟图标。</small></details></div>`
 }
 function handleBack(){
+ const access=$('.permissionPrompt');if(access){access.close();return true}
  const conversation=$('#chatSheet');if(conversation?.open){conversation.close();return true}
  const picker=$('#choiceSheet');if(picker?.open){picker.close();return true}
  if($('#rangeSheet')?.open)return exitTrend();
@@ -209,7 +216,9 @@ function handleBack(){
 }
 function openAlert(ref){
  if(!signed)return;
+ syncWidgetChanges();
  const [kind,value]=ref.split(':');
+ if(kind==='widget')return widgetRoute(value);
  if(modal.open){toast('先完成当前编辑，再打开提醒');return}
  if(kind==='alarms')return alerts();
  if(kind==='habit'){handlers.page('health');healthDay=today();render();const h=habitBy(value);if(h)habitDetail(value+':'+quickDayFor(h))}else if(kind==='task'){
@@ -221,6 +230,7 @@ function openAlert(ref){
 }
 let lastDay='';
 function appResumed(){
+ syncWidgetChanges();
  if(signed)refreshSleep();
  updatePermission();
  if(!signed||modal.open||$('.ordering')||document.activeElement?.matches('input,textarea'))return;
@@ -229,11 +239,14 @@ function appResumed(){
  lastDay=today();render()
 }
 function reminderNote(){
- return !native?'系统提醒只在安卓安装版生效。':Rixu.enabled()?'手机系统通知 · 北京时间':'尚未开启通知，保存后请到「设置 → 系统提醒」开启。'
+ return !native?'系统提醒只在安卓安装版生效。':Rixu.enabled()?'手机系统通知 · 北京时间':'尚未开启通知，保存后请到「设置 → 权限」开启。'
 }
 function installDeviceActions(){
  Object.assign(handlers,{
   pastePlan:()=>popup('粘贴 JSON','<textarea id="pastePlan" name="json" aria-label="粘贴 JSON" required placeholder="每次粘贴一段完整的 JSON" spellcheck="false" autofocus style="min-height:36vh"></textarea>',f=>importBackup(f.json.trim()),'预览导入'),
+  preferences:()=>fullPage('设置',btn('guide','权限','settings','outline')+btn('alerts','系统提醒','bell','outline')+
+   btn('widgetHelp','桌面小组件','calendar','outline')+btn('sleepSettings','睡眠估算','clock','outline')),
+  widgetHelp:()=>popup('桌面小组件','<p>长按桌面空白处 → 小组件 → 磨磨唧记。添加后点卡片右上角调整外观或选择内容。</p><p class="hint">轻点任务左侧完成，打卡可直接勾选或累加。倒计时关联任务的截止或开始时间。</p>'),
   mailConfig,mailTest:()=>Rixu.mailTest(),ringTest:()=>Rixu.ringTest(),retry:reload,rawBackup:()=>{const raw=readLocal();if(!raw||raw==='!read_error')throw Error('文件无法读取');sendFile('rixu-original.json',raw)},
   export:()=>sendFile('rixu-backup-'+today()+'.json',JSON.stringify(data)),
   import:()=>native?Rixu.chooseBackup():$('#restore').click(),
@@ -284,11 +297,12 @@ function permissionSteps(){
 }
 function guide(){
  guideQueue=null;
- popup('权限引导','<div id="guideBox"></div>');
+ fullPage('权限','<div id="guideBox"></div><div id="permission"></div>');
+ updatePermission();
  drawGuide()
 }
 function drawGuide(){
- const box=$('#guideBox');if(!box)return;
+ const box=$('#guideBox');if(!box||!native)return;
  const optional=box.querySelector('#optSleep')?.checked??(restState()===1);
  const steps=permissionSteps(),pending=steps.some(s=>!s.ok&&!s.manual&&s.id!=='usage');
  box.innerHTML=`<p class="hint">系统会分别确认权限。返回后继续下一项，已开启的会跳过。</p>${steps.map(s=>`<div class="guideRow"><span>${s.label}<small>${s.text}</small></span>${s.ok?'<b>已开启</b>':s.id==='usage'?'<label><input id="optSleep" type="checkbox" '+(optional?'checked':'')+'>选用</label>':btn('guideOne',s.manual?'检查':'去开启','','textbtn',s.id)}</div>`).join('')}

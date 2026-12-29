@@ -64,7 +64,3 @@ installDeviceActions();installGuide();
 installAI();
 initBooks();initHold();
 reload();
-if(native&&signed&&Rixu.needsGuide?.()&&!modal.open){
- Rixu.guideSeen();
- if(permissionSteps().some(s=>!s.ok&&!s.manual&&(s.id!=='usage'||restState()===1)))guide()
-}

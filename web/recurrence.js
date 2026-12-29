@@ -68,6 +68,7 @@ function scheduledCopy(t,date,goals,fresh=false,groups=new Map()){
  const row={...t,date,goal:goal?.id||''};
  if(shift&&t.due)row.due=offset(t.due.slice(0,10),shift)+t.due.slice(10);
  if(fresh){
+  delete row.pinned;
   Object.assign(row,{id:id(),done:false,finished:'',failedAt:'',reason:''});
   if(t.series){
    if(!groups.has(t.series))groups.set(t.series,id());

@@ -227,6 +227,7 @@ const check=async()=>{
  await checkV18();
  await checkChats();
  await checkTools();
+ await checkAgentPlan();
  console.log('Passed forms, charts, migration, AI staging and navigation');w.close()
 };
 // 在真实表单上验证分层统计、独立子任务编辑及分类配色的保存链路。
@@ -485,3 +486,57 @@ async function checkTools(){
  console.log('Passed linked plans, record permissions, streamed output, cancellation and retry')
 }
 check().catch(e=>{console.error(e);w.close();process.exitCode=1});
+
+async function checkAgentPlan(){
+ await page('board');
+ const day=t.today(),initial=t.data.habits.length;
+ const pending=t.data.tasks.find(x=>!x.done&&!x.failedAt);
+ t.showHold('task',pending.id);await click('pinTask');
+ assert.equal($('.taskboard .taskbody').dataset.id,pending.id);
+ assert.equal(JSON.parse(raw).tasks.find(x=>x.id===pending.id).pinned,true);
+ const external=JSON.parse(raw);
+ external.tasks.find(x=>x.id===pending.id).done=true;
+ raw=JSON.stringify(external);
+ w.Rixu.widgetChanged=()=>true;
+ w.syncWidgetChanges();
+ assert.equal(t.taskBy(pending.id).done,true);
+ w.Rixu.widgetChanged=()=>false;
+ await click('assistant');await click('aiMode','chat');await click('newChat');
+ const send=async text=>{form().ask.value=text;await submit()};
+ const reply=(answer,calls=[])=>t.agentReply(query[0],'answer',JSON.stringify({answer,calls}));
+ const call=(name,args)=>({name,arguments:JSON.stringify(args)});
+ const request=()=>JSON.parse(query[3]);
+ await send('建立四个季度饮料习惯和目标');
+ assert.ok(request().tools.some(t=>t.function.name==='habitGoals'));
+ assert.ok(!request().tools.some(t=>t.function.name==='expense'));
+ reply('Q4 单独记热量吗？');
+ await send('确认，Q4单独');
+ assert.ok(request().history.at(-1).content.includes('热量'));
+ const items=[3,2,1,300].map((target,i)=>({title:'每日饮料 Q'+(i+1),period:'2027-Q'+(i+1),target,
+  rule:'max',unit:i===3?'大卡':'杯'}));
+ reply('',[call('habitGoals',{items:[{...items[0],period:'Q1'}]})]);
+ assert.ok(request().correction.error.includes('季度'));
+ assert.deepEqual(request().records,{});
+ reply('',[call('habitGoals',{items})]);
+ await new Promise(resolve=>setTimeout(resolve,130));
+ assert.equal(all('.proposal').length,8);
+ assert.equal(t.data.habits.length,initial);
+ await click('applyAgent');
+ assert.equal(t.data.habits.length,initial+4);
+ t.data.habits.slice(-4).forEach((h,i)=>{
+  assert.equal(t.data.goals.slice(-4)[i].habitIds[0],h.id);
+  assert.equal(h.start,['2027-01-01','2027-04-01','2027-07-01','2027-10-01'][i]);
+  assert.equal(h.end,['2027-03-31','2027-06-30','2027-09-30','2027-12-31'][i]);
+  assert.equal(h.rule,'max');assert.equal(h.target,items[i].target)
+ });
+ await send('查开销');
+ reply('需要今天的明细',[call('readRecords',{from:day,to:day,categories:['expenses']})]);
+ assert.ok($('.readCard'));
+ await click('allowRead');
+ const approved=query[0];
+ reply('',[call('expense',{unsupported:'bad'})]);
+ assert.equal(query[0],approved);assert.ok($('.aiFailure'));
+ assert.equal(form().ask.value,'查开销');assert.equal(all('.userBubble').at(-1).textContent,'查开销');
+ await click('close');
+ console.log('Passed pins, widget sync, quarterly pairs, repair and single-use consent')
+}

@@ -753,3 +753,5 @@ header.centerHead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0
 .repeatFields,#repeatbox{display:grid;gap:12px;min-width:0}
 .repeatFields #days{margin:0;gap:3px}
 .repeatFields .daypick span{width:min(32px,9vw);height:min(32px,9vw)}
+
+.permissionPrompt{margin:auto;width:min(92%,420px);border:none;border-radius:22px;padding:22px;color:var(--ink);background:white}.permissionPrompt .primary{margin-top:14px;width:100%}.permissionPrompt::backdrop{background:#122c2655}

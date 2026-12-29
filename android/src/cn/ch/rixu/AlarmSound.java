@@ -16,6 +16,9 @@ public final class AlarmSound extends Service {
     private final Handler timer=new Handler(Looper.getMainLooper());
     private MediaPlayer player;
     private Intent active;
+    private final RingSignals signals=new RingSignals(this,()->{
+        if(active!=null)Scheduler.respond(this,active,true);
+    });
     static int number(Intent i){return i.getStringExtra("key").hashCode()|1;}
     static PendingIntent action(Context c,Intent i,String action){
         String occurrence=i.getStringExtra("key")+":"+i.getIntExtra("round",0);
@@ -23,7 +26,8 @@ public final class AlarmSound extends Service {
         return PendingIntent.getBroadcast(c,0,copy,Scheduler.FLAGS);
     }
     static Notification build(Context c,Intent i,boolean playing,boolean fallback){
-        PendingIntent controls=PendingIntent.getActivity(c,0,RingActivity.intent(c,i),Scheduler.FLAGS);
+        PendingIntent controls=PendingIntent.getActivity(c,1,new Intent(c,RingPrompt.class)
+            .setAction(RingActivity.intent(c,i).getAction()).putExtras(i),Scheduler.FLAGS);
         boolean more=canDefer(i);
         Notification.Builder b=new Notification.Builder(c,fallback?FALLBACK:Scheduler.RING)
             .setSmallIcon(R.drawable.notice).setColor(0xff15634f)
@@ -32,7 +36,7 @@ public final class AlarmSound extends Service {
             .setContentIntent(controls)
             .setAutoCancel(false).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_ALARM).setOnlyAlertOnce(!fallback);
-        if(playing&&fullScreenAllowed(c))b.setFullScreenIntent(controls,true);
+        if(playing&&fullScreenAllowed(c))b.setFullScreenIntent(PendingIntent.getActivity(c,0,RingActivity.intent(c,i),Scheduler.FLAGS),true);
         b.addAction(new Notification.Action.Builder(null,"关闭",action(c,i,STOP)).build())
             .setDeleteIntent(action(c,i,STOP));
         if(more)b.addAction(new Notification.Action.Builder(null,"延后 5 分钟",action(c,i,DEFER)).build());
@@ -85,6 +89,7 @@ public final class AlarmSound extends Service {
                 instance.finish(false);
             c.getSystemService(NotificationManager.class).cancel(key.hashCode()|1);
             RingActivity.close(key);
+            RingPrompt.close(key);
         };
         if(Looper.myLooper()==Looper.getMainLooper())stop.run();
         else new Handler(Looper.getMainLooper()).post(stop);
@@ -101,8 +106,7 @@ public final class AlarmSound extends Service {
     }
     static void showActive(Main main){
         if(instance!=null&&instance.active!=null&&Scheduler.current(main,instance.active)){
-            try{main.startActivity(RingActivity.intent(main,instance.active));}
-            catch(SecurityException ignored){/* The notification remains available. */}
+            if(!RingPrompt.open())RingPrompt.show(main,instance.active);
         }
     }
     @Override public IBinder onBind(Intent intent){return null;}
@@ -121,7 +125,11 @@ public final class AlarmSound extends Service {
         if(Main.visible!=null)showActive(Main.visible);
         audio(this,"响铃服务已启动");
         int seconds=30;
-        try{seconds=new JSONObject(Store.load(this)).getJSONObject("reviewAlerts").optInt("seconds",30);}catch(Exception ignored){}
+        try{
+            JSONObject settings=new JSONObject(Store.load(this)).getJSONObject("reviewAlerts");
+            seconds=settings.optInt("seconds",30);
+            signals.start(settings.optBoolean("volumeKey",true),settings.optBoolean("screenOff"));
+        }catch(Exception ignored){}
         timer.postDelayed(()->finish(true),Math.max(5,Math.min(180,seconds))*1000L);
         try{
             player=new MediaPlayer();
@@ -141,6 +149,7 @@ public final class AlarmSound extends Service {
     }
     private void playbackFailed(){audio(this,"铃声播放失败");finish(true);}
     private void release(boolean keep){
+        signals.stop();
         timer.removeCallbacksAndMessages(null);
         if(player!=null){player.release();player=null;}
         if(active!=null){

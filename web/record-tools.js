@@ -22,7 +22,9 @@ function resolveAction(raw,refs,access){
  function resolve(value){
   if(typeof value!=='string')throw Error('请核对关联编号');
   if(!value)return '';
-  const key=value.startsWith('@')?refs.get(value.slice(1)):value;
+  const alias=value.startsWith('@');
+  const key=alias?refs.get(value.slice(1)):access.has(value)?value:refs.get(value)||value;
+  if(alias&&!key)throw Error('临时引用不存在，请先创建带 ref 的记录，再用 @ref 关联');
   need(access,key);return key
  }
  for(const key of ['id','parentTask','goal','parent','habit'])if(a[key]!=null)a[key]=resolve(a[key]);

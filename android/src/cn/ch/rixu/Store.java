@@ -42,6 +42,7 @@ final class Store {
             return text(new GZIPInputStream(new ByteArrayInputStream(Vault.open("planner",binary.toByteArray()))));
         }
     }
+    static long revision;
     static synchronized void save(Context c, String body) throws Exception {
         JSONObject next = new JSONObject(body);
         if (next.getInt("schemaVersion") != 2 || next.getJSONArray("tasks")==null) throw new IOException();
@@ -56,6 +57,7 @@ final class Store {
             out.write(blob);
             out.getFD().sync();
             file.finishWrite(out);
+            revision++;
         } catch (Exception e) {
             file.failWrite(out);
             throw e;

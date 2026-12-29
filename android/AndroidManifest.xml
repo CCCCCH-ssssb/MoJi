@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.ch.rixu" android:versionName="1.9.2" android:versionCode="16">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.ch.rixu" android:versionName="1.10.0" android:versionCode="17">
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
@@ -19,6 +19,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name=".RingPrompt" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <activity android:name=".RingActivity" android:exported="false" android:excludeFromRecents="true"
             android:enableOnBackInvokedCallback="false" android:taskAffinity="cn.ch.rixu.ring" android:launchMode="singleTask"
             android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
@@ -32,6 +33,67 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
             </intent-filter>
+        </receiver>
+        <activity android:name=".WidgetSettings" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar" android:excludeFromRecents="true" android:taskAffinity="cn.ch.rixu.config"/>
+        <receiver android:name=".Widgets$Today" android:label="今日待办" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today"/>
+        </receiver>
+        <receiver android:name=".Widgets$Check" android:label="今日打卡" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_check"/>
+        </receiver>
+        <receiver android:name=".Widgets$Week" android:label="本周日程" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_week"/>
+        </receiver>
+        <receiver android:name=".Widgets$Quick" android:label="快捷记录" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick"/>
+        </receiver>
+        <receiver android:name=".Widgets$Single" android:label="单习惯打卡" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_single"/>
+        </receiver>
+        <receiver android:name=".Widgets$Heat" android:label="习惯热力图" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_heat"/>
+        </receiver>
+        <receiver android:name=".Widgets$Money" android:label="开销速览" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_money"/>
+        </receiver>
+        <receiver android:name=".Widgets$Moment" android:label="重点倒计时" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_moment"/>
+        </receiver>
+        <receiver android:name=".Widgets$Sleep" android:label="睡眠趋势" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sleep"/>
+        </receiver>
+        <receiver android:name=".Widgets$Next" android:label="下一件事" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next"/>
         </receiver>
     </application>
 </manifest>

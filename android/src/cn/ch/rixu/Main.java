@@ -38,16 +38,23 @@ public final class Main extends Activity {
     String exportText;
     boolean ready=false;
     String target="";
+    private long loadedRevision;
+    private boolean ringHome;
     void message(String text){runOnUiThread(()->Toast.makeText(this,text,Toast.LENGTH_LONG).show());}
     void js(String code){runOnUiThread(()->{if(web!=null)web.evaluateJavascript(code,null);});}
     void consume(Intent i){
         if("cn.ch.rixu.SHOW_ALARMS".equals(i.getAction()))target="alarms";
         String key=i.getStringExtra("target");
-        if(key!=null && key.matches("(task|review|habit):[A-Za-z0-9_-]{1,80}"))target=key;
+        if(key!=null && key.matches("(task|review|habit|widget):[A-Za-z0-9_-]{1,96}"))target=key;
         i.removeExtra("target");
         openTarget();
     }
+    void showHome(){
+        if(ready)js("window.ringHome()");else ringHome=true;
+    }
     void openTarget(){
+        if(RingPrompt.take(this))target="";
+        if(ready&&ringHome){js("window.ringHome()");ringHome=false;}
         if(ready&&!target.isEmpty()){
             js("window.openAlert("+JSONObject.quote(target)+")");target="";
         }
@@ -113,7 +120,7 @@ public final class Main extends Activity {
     @Override protected void onStop(){
         super.onStop();notes.background();
     }
-    static Main visible;
+    static volatile Main visible;
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         return AlarmSound.handleKey(event)||super.dispatchKeyEvent(event);
     }
@@ -132,6 +139,7 @@ public final class Main extends Activity {
         web.evaluateJavascript("window.handleBack && handleBack()",r->{if(!"true".equals(r))moveTaskToBack(true);});
     }
     @Override protected void onDestroy(){
+        RingPrompt.destroy(this);
         unregisterReceiver(screenLock);notes.lock();
         assistant.disconnect();network.shutdownNow();worker.shutdown();
         if(web!=null){web.removeJavascriptInterface("Rixu");web.destroy();web=null;}
@@ -146,7 +154,8 @@ public final class Main extends Activity {
     }
     public final class Bridge {
         @JavascriptInterface public String read(){
-            try{String raw=Store.load(Main.this);
+            try{String raw;
+                synchronized(Store.class){raw=Store.load(Main.this);loadedRevision=Store.revision;}
                 legacy=!raw.isEmpty()&&new JSONObject(raw).optInt("schemaVersion")<2;
                 return raw;}catch(Exception e){return "!read_error";}
         }
@@ -204,7 +213,7 @@ public final class Main extends Activity {
         @JavascriptInterface public synchronized void askAI(String id,String provider,String instructions,String text,String image){
             callId=id;
             aiCall=network.submit(()->{
-                try{reply(id,"answer",assistant.ask(provider,instructions,text,image,part->reply(id,"delta",part)));}
+                try{reply(id,"answer",assistant.ask(provider,instructions,text,image,part->reply(id,"delta",part),()->reply(id,"planning","")));}
                 catch(Assistant.Failure|ChatStream.Failure e){reply(id,"error",e.getMessage());}
                 catch(java.net.SocketTimeoutException e){reply(id,"error","等待超时｜网络或模型响应较慢，请稍后重试。");}
                 catch(org.json.JSONException e){reply(id,"error","回复格式异常｜服务商返回的内容无法解析，请检查模型设置。");}
@@ -217,8 +226,21 @@ public final class Main extends Activity {
                 launch(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),PHOTO);
             });
         }
+        @JavascriptInterface public boolean widgetChanged(){
+            synchronized(Store.class){return loadedRevision!=Store.revision;}
+        }
         @JavascriptInterface public boolean write(String value){
-            try{Store.save(Main.this,value);legacy=false;Scheduler.sync(getApplicationContext());return true;}catch(Exception e){return false;}
+            try{
+                synchronized(Store.class){
+                    if(loadedRevision!=Store.revision)return false;
+                    Store.save(Main.this,value);
+                    loadedRevision=Store.revision;
+                }
+                legacy=false;
+                Widgets.refresh(Main.this);
+                Scheduler.sync(getApplicationContext());
+                return true;
+            }catch(Exception e){return false;}
         }
         @JavascriptInterface public long size(){return Store.file(Main.this).getBaseFile().length();}
         @JavascriptInterface public boolean enabled(){return Scheduler.enabled(Main.this);}
@@ -245,12 +267,6 @@ public final class Main extends Activity {
         }
         @JavascriptInterface public void appSettings(){
             runOnUiThread(()->launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())),15));
-        }
-        @JavascriptInterface public boolean needsGuide(){
-            return target.isEmpty()&&!getPreferences(MODE_PRIVATE).getBoolean("guide17",false);
-        }
-        @JavascriptInterface public void guideSeen(){
-            getPreferences(MODE_PRIVATE).edit().putBoolean("guide17",true).apply();
         }
         @JavascriptInterface public boolean exact(){return Scheduler.exact(Main.this);}
         @JavascriptInterface public void permission(){

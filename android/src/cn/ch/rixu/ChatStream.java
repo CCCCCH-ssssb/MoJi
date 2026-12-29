@@ -40,6 +40,11 @@ final class ChatStream {
         return failure(status,"");
     }
     static String read(InputStream input,Consumer<String> send)throws Exception{
+        return read(input,send,false,()->{});
+    }
+    static String read(InputStream input,Consumer<String> send,boolean agent,Runnable planning)throws Exception{
+        JSONArray calls=new JSONArray();
+        int bytes=0;
         StringBuilder body=new StringBuilder(),event=new StringBuilder();
         boolean finished=false;
         int sent=0;
@@ -56,8 +61,9 @@ final class ChatStream {
                 String chunk=event.toString();
                 event.setLength(0);
                 if(chunk.equals("[DONE]")){
-                    if(!finished||body.length()==0)break;
+                    if(!finished||body.length()==0&&calls.length()==0)break;
                     if(sent<body.length())send.accept(body.substring(sent));
+                    if(agent)return new JSONObject().put("answer",body.toString()).put("calls",calls).toString();
                     return body.toString();
                 }
                 JSONObject part=new JSONObject(chunk);
@@ -66,6 +72,21 @@ final class ChatStream {
                 if(choices==null||choices.length()==0)continue;
                 JSONObject choice=choices.getJSONObject(0);
                 JSONObject delta=choice.optJSONObject("delta");
+                JSONArray pieces=agent&&delta!=null?delta.optJSONArray("tool_calls"):null;
+                if(pieces!=null){
+                    if(calls.length()==0)planning.run();
+                    for(int i=0;i<pieces.length();i++){
+                        JSONObject piece=pieces.getJSONObject(i);
+                        int index=piece.optInt("index",0);
+                        if(index<0||index>calls.length()||index>=30||(bytes+=piece.toString().length())>1048576)
+                            throw new Failure("工具计划异常｜请分批操作。");
+                        if(index==calls.length())calls.put(new JSONObject());
+                        JSONObject call=calls.getJSONObject(index),fn=piece.optJSONObject("function");
+                        if(fn==null)continue;
+                        for(String field:new String[]{"name","arguments"})
+                            if(!fn.isNull(field))call.put(field,call.optString(field)+fn.getString(field));
+                    }
+                }
                 if(delta!=null&&!delta.isNull("content")){
                     body.append(delta.getString("content"));
                     if(body.length()>131072)throw new Failure("回复过长｜请将问题分成几次提交。");
@@ -77,7 +98,7 @@ final class ChatStream {
                 if(!choice.isNull("finish_reason")){
                     String why=choice.getString("finish_reason");
                     if("length".equals(why))throw new Failure("回复超过长度限制｜请缩小数据范围或分批操作。");
-                    if(!"stop".equals(why))throw new Failure("回复未完成｜请调整问题后再试。");
+                    if(!"stop".equals(why)&&!(agent&&"tool_calls".equals(why)&&calls.length()>0))throw new Failure("回复未完成｜请调整问题后再试。");
                     finished=true;
                 }
             }

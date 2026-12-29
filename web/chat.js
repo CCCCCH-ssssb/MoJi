@@ -100,7 +100,7 @@ function renderConversation(){
   (t.scope?`<div class="sharedScope">${ic('check',15)}${esc(t.scope)}</div>`:'')+
   `<div class="response">${answerHTML(t.answer)}</div>`+
   (t.outcome?`<small class="writeResult">${esc(t.outcome)}</small>`:'')).join('')+
-  (s.turn?question(s.turn):'');
+  (s.turn?question(s.turn):s.failed?question(s.failed):'');
  if(!box.childElementCount)box.innerHTML=`<div class="chatWelcome"><div>${ic('spark',28)}</div><h2>今天想聊点什么？</h2><p>我可以帮你记账、安排任务、复盘习惯。<br>查记录先征得允许，写入前由你确认。</p></div>`;
  const feed=$('#chatFeed');feed.scrollTop=feed.scrollHeight
 }

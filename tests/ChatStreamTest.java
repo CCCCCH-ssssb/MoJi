@@ -28,6 +28,13 @@ public class ChatStreamTest {
         List<String> parts=new ArrayList<>();
         String result=ChatStream.read(input(": keep-alive\n\n"+first+last+END),parts::add);
         if(parts.size()<2||!result.equals(reply)||!String.join("",parts).equals(reply))throw new AssertionError(parts);
+        String tools="data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"expense\",\"arguments\":\"{\\\"amount\\\":\"}}]}}]}\n\n"
+            +"data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"49.94}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n";
+        parts.clear();
+        JSONObject packet=new JSONObject(ChatStream.read(input(tools+END),parts::add,true,()->parts.add("plan")));
+        JSONObject call=packet.getJSONArray("calls").getJSONObject(0);
+        if(!call.getString("name").equals("expense")||new JSONObject(call.getString("arguments")).getDouble("amount")!=49.94
+            ||!parts.equals(Collections.singletonList("plan")))throw new AssertionError("mixed tool stream");
         reject(first+END);
         reject(first+last);
         reject(first+event("","length")+END);

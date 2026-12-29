@@ -90,7 +90,7 @@ public final class RingActivity extends Activity {
         button.setPadding(dp(12),dp(15),dp(12),dp(15));
         GradientDrawable bg=new GradientDrawable();
         bg.setCornerRadius(dp(22));
-        bg.setColor(defer?Color.WHITE:PINE);
+        bg.setColor(defer?Color.WHITE:0xffcb363f);
         button.setBackground(bg);
         button.setOnClickListener(v->respond(defer));
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);

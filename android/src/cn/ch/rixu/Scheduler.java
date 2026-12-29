@@ -210,6 +210,8 @@ public final class Scheduler extends BroadcastReceiver {
         if(action!=null&&(action.startsWith(AlarmSound.STOP)||action.startsWith(AlarmSound.DEFER)||action.startsWith(AlarmSound.AGAIN))){
             AlarmSound.receive(context,intent);return;
         }
+        if(action!=null&&(action.equals(Intent.ACTION_BOOT_COMPLETED)||action.equals(Intent.ACTION_MY_PACKAGE_REPLACED)
+                ||action.equals(Intent.ACTION_TIME_CHANGED)||action.equals(Intent.ACTION_TIMEZONE_CHANGED)))Widgets.refresh(context);
         PendingResult job=goAsync();
         Context app=context.getApplicationContext();
         new Thread(()->{try{sync(app,action);}finally{job.finish();}}).start();

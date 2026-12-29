@@ -261,6 +261,7 @@ function askAgent(fd){
  if(!s.photo&&!text)throw Error('请先输入文字或选择照片');
  const req=s.chat?s.attachment:fd.has('ctx')?{categories:fd.getAll('ctx'),from:fd.get('from'),to:fd.get('to'),taskName:fd.getAll('ctx').includes('tasks')?fd.get('matchTitle').trim():''}:null;
  const ctx=req?prepareRead(req):null;
+ s.failed=null;s.repairs=0;s.expanded=false;s.loaded=new Set();s.correction=null;
  s.snapshot=dataRevision();
  s.turn={question:text||'请识别餐食并估算热量，生成一条饮食记录',photo:!!s.photo};
  s.requested=false;
@@ -273,27 +274,30 @@ function sendRequest(s,context={allowed:new Set(),payload:{}}){
  const msg={request:s.turn.question,records:p};
  if(s.mode)msg.selectedDay=s.end;
  if(s.chat){
-  s.retryAttachment=s.attachment;
+  if(!s.correction&&!s.expanded)s.retryAttachment=s.attachment;
   msg.history=chatHistory(s.chat);
   if(s.chat.memory)msg.memory=s.chat.memory;
   if(s.requested)msg.tool='readRecords';
+  if(s.correction)msg.correction=s.correction;
+  msg.tools=agentTools(s,msg);
   $('#askText').value='';$('#askText').oninput();
   handlers.detachRecords();
   renderConversation()
  }
- const image=s.photo;
+ const image=s.correction||s.expanded?'':s.photo;
  $('#askText').blur();
  if(s.chat)$('#photoBox').replaceChildren();
  s.id=id();s.stream='';s.displayed='';$('#changes').replaceChildren();setSending(s,true);
- $('#agentStatus').textContent='正在思考';scrollResult(s);
- try{Rixu.askAI(s.id,s.provider,instructions(!!s.chat),JSON.stringify(msg),image)}
+ $('#agentStatus').textContent=s.correction?'正在修正计划 · '+s.repairs+'/2':s.expanded?'已加载相关能力，正在生成计划':'正在分析';scrollResult(s);
+ try{Rixu.askAI(s.id,s.provider,s.chat?agentPrompt():instructions(),JSON.stringify(msg),image)}
  catch(e){agentReply(s.id,'error','发送失败，请重试')}
 }
 function failRequest(s,message,upstream=false){
+ if(s.chat&&s.turn)s.failed={question:s.turn.question};
  if(upstream&&s.chat&&s.retryAttachment)setAttachment(s.retryAttachment);
  if(s.chat&&s.photo)displayPhoto(s,s.photo);
  if(s.chat&&s.turn){$('#askText').value=s.turn.question;$('#askText').oninput()}
- s.pending=null;s.turn=null;s.stage=null;s.allowed=null;s.snapshot=null;
+ s.correction=null;s.pending=null;s.turn=null;s.stage=null;s.allowed=null;s.snapshot=null;
  $('#changes').replaceChildren();
  const status=$('#agentStatus');
  status.textContent=message;
@@ -331,10 +335,33 @@ function agentReply(key,kind,value){
   if(kind==='error'&&!s.pending&&!s.stage)toast(value);
   return
  }
+ if(kind==='planning'){$('#agentStatus').textContent='正在生成计划';return}
+ if(kind==='delta'&&s.chat){
+  const feed=$('#chatFeed'),follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
+  s.stream+=value;displayAnswer(s.stream);
+  if(follow)feed.scrollTop=feed.scrollHeight;
+  return
+ }
  if(kind==='delta')return streamText(s,value);
  if(kind==='error')return failRequest(s,value,true);
+ let nativePlan=false;
  try{
-  const result=JSON.parse(value);
+  let result=JSON.parse(value);
+  if(s.chat&&Array.isArray(result.calls)){
+   nativePlan=true;
+   const packet=result;
+   result=parseCalls(s,packet);
+   if(result.expand){
+    s.expanded=true;
+    for(const name of result.expand)s.loaded.add(name);
+    if(s.turn.scope||s.photo)throw Error('已加载能力，请重新确认附件后再发送');
+    return sendRequest(s)
+   }
+   if(result.actions.length&&kind!=='validate'){
+    $('#agentStatus').textContent='正在校验 '+result.actions.length+' 项变更';
+    return setTimeout(()=>agentReply(key,'validate',value),80)
+   }
+  }
   onlyKeys(result,s.chat?['answer','actions','read']:['answer','actions']);
   if(!Array.isArray(result.actions))throw Error('请重试，回复缺少操作列表。');
   const answer=typeof result.answer==='string'?result.answer.trim():'';
@@ -353,6 +380,13 @@ function agentReply(key,kind,value){
    btn('applyAgent',staged.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+staged.preview.length+' 项','check','primary')+'</div>';
   setSending(s,false);scrollResult(s)
   }catch(e){
+  if(nativePlan&&!s.turn.scope&&!s.photo&&s.repairs<2&&s.snapshot===dataRevision()){
+   s.repairs++;
+   s.correction={error:e instanceof SyntaxError?'工具参数必须为完整的 JSON 对象':e.message.slice(0,180),
+    previous:JSON.parse(value).calls.slice(0,30).map(c=>({name:c.name,arguments:c.arguments?.slice(0,1500)}))};
+   return sendRequest(s)
+  }
+  if(nativePlan)return failRequest(s,'计划未通过校验｜'+(e instanceof SyntaxError?'工具参数不完整，请重试':e.message)+'。本次没有写入。',true);
   if(e instanceof SyntaxError)return failRequest(s,'回复格式异常｜没有收到完整的回答，本次没有写入。请重试。',true);
   failRequest(s,e.message)
  }

@@ -44,7 +44,7 @@ final class Assistant {
         HttpsURLConnection conn=active;
         if(conn!=null)new Thread(conn::disconnect).start();
     }
-    String ask(String expected,String system,String query,String photo,java.util.function.Consumer<String> send) throws Exception {
+    String ask(String expected,String system,String query,String photo,java.util.function.Consumer<String> send,Runnable planning) throws Exception {
         String p=provider();
         if(!p.equals(expected)||!prefs.contains("secret"+p))throw new Failure("请先在用户中心配置当前服务的 API Key");
         String token=new String(Vault.open(p,Base64.decode(prefs.getString("secret"+p,""),Base64.NO_WRAP)),StandardCharsets.UTF_8);
@@ -65,6 +65,13 @@ final class Assistant {
             else request.put("thinking",new JSONObject().put("type","disabled")).put("max_tokens",4096);
             JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",system));
             JSONObject envelope=new JSONObject(query);
+            JSONArray tools=envelope.optJSONArray("tools");
+            if(tools!=null){
+                envelope.remove("tools");
+                request.remove("response_format");
+                request.put("tools",tools).put("tool_choice","auto");
+                query=envelope.toString();
+            }
             JSONArray history=envelope.optJSONArray("history");
             if(history!=null){
                 envelope.remove("history");
@@ -89,7 +96,7 @@ final class Assistant {
             try(OutputStream out=conn.getOutputStream()){out.write(bytes);}
             int code=conn.getResponseCode();
             if(code!=200)throw ChatStream.httpError(code,conn.getErrorStream());
-            return ChatStream.read(conn.getInputStream(),send);
+            return ChatStream.read(conn.getInputStream(),send,tools!=null,planning);
         }finally{active=null;conn.disconnect();}
     }
     String photo(Uri uri)throws Exception{

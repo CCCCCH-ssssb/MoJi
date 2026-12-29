@@ -90,7 +90,7 @@ function taskRow(t,showDate=false,full=false,depth=0,active=true){
  const childRows=full&&open?`<div class="sublist ${depth>=3?'deep':''}">${sub.map(s=>taskRow(s,s.date!==t.date,true,depth+1,live)).join('')}${btn('subAdd','添加子任务','plus','subadd',t.id)}</div>`:'';
  const count=live?stats(sub)[0]+'/'+sub.length:open?'收起':'展开';
  return `<div class="taskwrap ${depth?'nested':''}" data-task="${t.id}"><div class="task ${t.done?'isdone':''}">${t.failedAt?ib('editTask','close','失败：'+t.title,t.id,'failedIcon'):tick(t)}
- <button type="button" class="taskbody" data-act="editTask" data-id="${t.id}"><div class="line"><strong>${esc(t.title)}</strong>${t.series?ic('repeat',15):''}</div>${taskMeta(t,showDate,live)}
+ <button type="button" class="taskbody" data-act="editTask" data-id="${t.id}"><div class="line">${t.pinned&&live?ic('pin',14):''}<strong>${esc(t.title)}</strong>${t.series?ic('repeat',15):''}</div>${taskMeta(t,showDate,live)}
  ${labels?'<div class="taskLabels">'+labels+'</div>':''}
  ${t.failedAt?'<div class="detail late failure">'+esc(t.reason)+'</div>':''}</button>
  <div class="rowend">${category}
@@ -109,10 +109,12 @@ const closedGroups=new Set();
 function board(){
  const tasks=data.tasks.slice().sort(sortT),now=today();
  const all=filter==='today'?tasks.filter(t=>t.date===now||t.due.startsWith(now)):tasks;
- const todo=filter==='todo'?nearestPending(all):all.filter(pending),done=all.filter(t=>t.done).sort((a,b)=>b.finished.localeCompare(a.finished)),failed=all.filter(t=>t.failedAt).sort((a,b)=>b.failedAt.localeCompare(a.failedAt));
+ const pinned=all.filter(t=>t.pinned&&pending(t)&&(filter!=='late'||isLate(t)));
+ const todo=filter==='todo'?nearestPending(all).filter(t=>!t.pinned):all.filter(t=>pending(t)&&!t.pinned),done=all.filter(t=>t.done).sort((a,b)=>b.finished.localeCompare(a.finished)),failed=all.filter(t=>t.failedAt).sort((a,b)=>b.failedAt.localeCompare(a.failedAt));
  const until=offset(now,6),later=filter==='todo'?todo.filter(t=>t.date>until&&!t.series&&(!t.due||t.due.slice(0,10)>until)):[];
  const groups=filter==='done'?[['已完成',done]]:filter==='failed'?[['失败',failed]]:filter==='late'?[['已逾期',todo.filter(isLate)]]:
   [['之前',todo.filter(t=>t.date<now)],['今天',todo.filter(t=>t.date===now)],['接下来',todo.filter(t=>t.date>now&&!later.includes(t))]];
+ if(!['done','failed'].includes(filter))groups.unshift(['置顶',pinned]);
  if(filter==='all'||filter==='today')groups.push(['已完成',done],['失败',failed]);
  if(laterOpen&&later.length)groups.push(['稍后',later]);
  const list=groups.map(([title,items])=>{
@@ -184,7 +186,7 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
    if(!focus.series&&focus.date>offset(today(),6))laterOpen=true;
   }else if(page==='day'){pick(focus.date);page='day';scrollToTime=focus.time}
  });
- if(f.channel==='ring'&&f.remind&&native&&!Rixu.exact())toast('已保存。请在用户中心 → 系统提醒允许精确定时');
+ 
  },t?'保存':'添加任务',t?btn('delTask','删除','','danger',t.id)+(page==='board'?btn('locate','看日历','','textbtn',t.id):''):'');
  const editor=$('#editor'),form=editor.elements;
  // 在父任务表单里也能直达子任务，避免切换时误丢修改。

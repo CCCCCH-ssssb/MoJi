@@ -217,6 +217,9 @@ async function change(mut,msg,after,keep=false){
  if(saving)return;saving=true;
  try{
  const next=JSON.parse(JSON.stringify(data));mut(next);if(!valid(next))throw Error('请检查日期、数值或目标关联');
+ const base=data;
+ if(native&&Rixu.alarmState)await requestReminderAccess(base,next);
+ if(base!==data)throw Error('桌面数据已更新，请重新核对');
  persist(next);
  data=next;if(!keep)modal.close();if(after)after();if(!keep&&typeof resumeTrend==='function')resumeTrend();render();
  if(keep&&modal.open){if(modal.querySelector('[data-act=slot]'))return agenda(selected);const q=$('input[name=q]');if(q)q.oninput();else{const task=modal.querySelector('.taskbody');if(task){const t=taskBy(task.dataset.id);if(t?.goal)handlers.linked(t.goal)}}}

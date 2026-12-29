@@ -1,4 +1,5 @@
 'use strict';
+paths.pin='M8 3H16L15 10L19 14V16H5V14L9 10ZM12 16V22';
 paths.trash='M4 6H20M9 6V3H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17';
 function holdItem(target){
  const goal=target.closest('[data-goal]');if(goal)return ['goal',goal.dataset.goal];
@@ -20,15 +21,22 @@ function showHold(kind,key){
  };
  const group=kind==='task'&&!modal.open&&orderGroup(key);
  const order=group&&orderRows(group).length>1?btn('orderTasks','拖动排序','order','outline',key):'';
+ const root=kind==='task'&&data.tasks.find(t=>t.id===key);
+ const pin=root&&pending(root)?btn('pinTask',root.pinned?'取消置顶':'置顶','pin','outline',key):'';
  const actions=kind==='task'?
   btn('taskGoal','关联目标','target','outline',key)+btn('taskLabels','编辑标签','tag','outline',key)+
   btn('subAdd','添加子任务','branch','outline',key)+order:
   kind==='habit'?btn('habitGoals','关联目标','target','outline',key):'';
- popup(names[kind]+'操作',actions+btn('holdDelete','删除','trash','redAction')+btn('close','取消','','outline'));
+ popup(names[kind]+'操作',pin+actions+btn('holdDelete','删除','trash','redAction')+btn('close','取消','','outline'));
  modal.classList.add('holdSheet');
  handlers.holdDelete=act
 }
 Object.assign(handlers,{
+ pinTask:key=>change(d=>{
+  const t=taskBy(key,d);
+  t.pinned=!t.pinned;
+  closedGroups.delete(filter+':置顶')
+ },taskBy(key).pinned?'已取消置顶':'已置顶'),
  taskGoal:linkTaskGoal,habitGoals:linkHabitGoals,orderTasks:taskOrder,saveOrder,cancelOrder:()=>render(),
  taskLabels:key=>{
   const t=taskBy(key);
