@@ -1,7 +1,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/tile_mint" android:orientation="vertical" android:paddingHorizontal="13dp" android:paddingVertical="6dp">
+    android:gravity="center_vertical" android:background="@drawable/tile_mint" android:orientation="vertical" android:paddingHorizontal="13dp" android:paddingVertical="6dp">
     <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal" >
-            <TextView android:id="@+id/heading" android:layout_width="0dp" android:layout_height="match_parent" android:textSize="15sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="磨磨唧记" android:layout_weight="1" android:textStyle="bold" android:textAlignment="viewStart"/>
+            <TextView android:id="@+id/heading" android:layout_width="0dp" android:layout_height="match_parent" android:textSize="15sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="16sp" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:text="磨磨唧记" android:layout_weight="1" android:textStyle="bold" android:textAlignment="viewStart"/>
             <TextView android:id="@+id/previous" android:layout_width="32dp" android:layout_height="match_parent" android:textSize="24sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="‹" android:visibility="gone" android:contentDescription="上一页"/>
             <TextView android:id="@+id/counter" android:layout_width="wrap_content" android:layout_height="match_parent" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="" />
             <TextView android:id="@+id/forward" android:layout_width="32dp" android:layout_height="match_parent" android:textSize="24sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="›" android:visibility="gone" android:contentDescription="下一页"/>
@@ -25,7 +25,7 @@
         </LinearLayout>
     <LinearLayout android:id="@+id/items" android:layout_width="match_parent" android:layout_height="0dp" android:orientation="vertical" android:layout_weight="1"/>
     <LinearLayout android:id="@+id/highlight" android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
-            <TextView android:id="@+id/headline" android:layout_width="0dp" android:layout_height="match_parent" android:textSize="17sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="" android:layout_weight="1" android:textStyle="bold" android:textAlignment="viewStart"/>
+            <TextView android:id="@+id/headline" android:layout_width="0dp" android:layout_height="match_parent" android:textSize="20sp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="21sp" android:autoSizeStepGranularity="1sp" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:text="" android:layout_weight="1" android:textStyle="bold" android:textAlignment="viewStart"/>
             <TextView android:id="@+id/direct" android:layout_width="42dp" android:layout_height="match_parent" android:textSize="21sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="" android:visibility="gone" android:background="@drawable/tile_pill"/>
             <Chronometer android:id="@+id/clock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="18sp" android:textStyle="bold" android:visibility="gone"/>
         </LinearLayout>
@@ -35,6 +35,7 @@
         <Chronometer android:id="@+id/timer" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="16sp"/>
         <TextView android:id="@+id/compactOptions" android:layout_width="32dp" android:layout_height="match_parent" android:gravity="center" android:text="⋯" android:textSize="17sp"/>
     </LinearLayout>
-    <ImageView android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:visibility="gone"/>
+    <TextView android:id="@+id/subtitle" android:layout_width="match_parent" android:layout_height="19dp" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="13sp" android:textSize="12sp" android:visibility="gone"/>
+    <ImageView android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" android:visibility="gone"/>
     <TextView android:id="@+id/foot" android:layout_width="match_parent" android:layout_height="22dp" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:text="" android:textAlignment="viewStart" android:visibility="gone"/>
 </LinearLayout>

@@ -13,6 +13,7 @@ final class WidgetModel {
     final List<JSONObject> tasks=new ArrayList<>(), habits=new ArrayList<>();
     final Map<String,Map<String,Double>> history=new HashMap<>();
     final Map<String,Integer> sleep=new TreeMap<>();
+    final boolean[] spent=new boolean[7];
     final long[] spending=new long[7];
     long month;
 
@@ -51,7 +52,7 @@ final class WidgetModel {
         for(JSONObject r:rows("expenses")){
             LocalDate date=LocalDate.parse(r.getString("at").substring(0,10));
             int back=(int)ChronoUnit.DAYS.between(date,today);
-            if(back>=0&&back<7)spending[6-back]+=r.getLong("cents");
+            if(back>=0&&back<7){spent[6-back]=true;spending[6-back]+=r.getLong("cents");}
             if(YearMonth.from(date).equals(YearMonth.from(today)))month+=r.getLong("cents");
         }
     }
@@ -60,6 +61,11 @@ final class WidgetModel {
         List<JSONObject> out=new ArrayList<>();
         if(a!=null)for(int i=0;i<a.length();i++)out.add(a.getJSONObject(i));
         return out;
+    }
+    static int rowsPerPage(int height,boolean week,int total){
+        int space=height-44-(week?32:0);
+        if(week && total>space/36)space-=22;
+        return Math.min(9,Math.max(1,space/36));
     }
     static JSONObject choose(List<JSONObject> list,String id){
         if(id.isEmpty())return list.isEmpty()?null:list.get(0);

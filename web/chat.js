@@ -1,6 +1,5 @@
 'use strict';
-// Only completed text exchanges are retained. No secondary index, hidden memory,
-// tool output, pending actions or attachments survive a conversation.
+// Local receipts are snapshots. Only the status summary belongs in chatHistory.
 const chatKey='moji.conversations.v1';
 function readChats(){
  const raw=native?Rixu.readChats():localStorage.getItem(chatKey)||'[]';
@@ -68,6 +67,7 @@ function chatList(){
   confirm.querySelector('[data-confirm]').onclick=()=>{
    try{
     saveChats(readChats().filter(c=>c.id!==key));
+    writeLog(readLog().filter(e=>e.chat!==key));
     if(s.chat.id===key)showChat();else chatList()
    }catch(e){confirm.querySelector('output').textContent=e.message}
   }
@@ -99,13 +99,14 @@ function renderConversation(){
  box.innerHTML=c.turns.map(t=>question(t)+
   (t.scope?`<div class="sharedScope">${ic('check',15)}${esc(t.scope)}</div>`:'')+
   `<div class="response">${answerHTML(t.answer)}</div>`+
-  (t.outcome?`<small class="writeResult">${esc(t.outcome)}</small>`:'')).join('')+
+  receiptHTML(t)+stepHTML(t.steps)).join('')+
   (s.turn?question(s.turn):s.failed?question(s.failed):'');
  if(!box.childElementCount)box.innerHTML=`<div class="chatWelcome"><div>${ic('spark',28)}</div><h2>今天想聊点什么？</h2><p>我可以帮你记账、安排任务、复盘习惯。<br>查记录先征得允许，写入前由你确认。</p></div>`;
  const feed=$('#chatFeed');feed.scrollTop=feed.scrollHeight
 }
 function rememberTurn(s,answer,outcome=''){
  const turn={...s.turn,answer,outcome};
+ for(const older of s.chat.turns.slice(0,-19))delete older.steps;
  s.chat.turns.push(turn);s.chat.title||=turn.question.slice(0,30);
  s.turn=null;
  try{saveConversation(s.chat)}catch(e){toast(e.message+'，本轮仅暂存')}

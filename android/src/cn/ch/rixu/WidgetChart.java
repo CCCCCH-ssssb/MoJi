@@ -18,17 +18,24 @@ final class WidgetChart {
         paint.setColor(color);
         canvas.drawRoundRect(x,y,x+w,y+h,r,r,paint);
     }
-    static Bitmap bars(long[] values,int color){
-        WidgetChart plot=new WidgetChart(560,72);
+    static Bitmap bars(long[] values,boolean[] recorded,int color,int width,int height){
+        // Render in the container aspect ratio. Dots are missing days, short lines are zeros.
+        int w=Math.max(160,Math.min(840,2*(width-26)));
+        int h=Math.max(24,Math.min(132,2*(height-100)));
+        WidgetChart plot=new WidgetChart(w,h);
         long max=1;for(long n:values)max=Math.max(n,max);
+        float gap=w/7f,bar=Math.min(40,gap*.56f);
         for(int i=0;i<7;i++){
-            float height=Math.max(5f,68f*values[i]/max);
-            plot.rect(i*80+10,70-height,60,height,9,values[i]>0?color:0x408da49b);
+            float x=gap*(i+.5f);
+            int tone=i==6?color:Color.argb(146,Color.red(color),Color.green(color),Color.blue(color));
+            if(!recorded[i]){plot.rect(x-4,h-9,8,8,4,0x608da49b);continue;}
+            float amount=values[i]==0?4:Math.max(9,(h-6f)*values[i]/max);
+            plot.rect(x-bar/2,h-2-amount,bar,amount,Math.min(8,bar/2),tone);
         }
         return plot.image;
     }
-    static Bitmap heat(WidgetModel model,JSONObject h,int width,boolean dark){
-        int weeks=Math.max(10,Math.min(32,width/14));
+    static Bitmap heat(WidgetModel model,JSONObject h,int width,int height,boolean dark){
+        int weeks=Math.max(8,Math.min(32,(width-26)*7/Math.max(58,Math.min(108,height-47))));
         WidgetChart plot=new WidgetChart(weeks*24,168);
         Map<String,Double> values=model.values(h);
         LocalDate end=model.today.plusDays(7-model.today.getDayOfWeek().getValue());
@@ -40,7 +47,7 @@ final class WidgetChart {
             Double value=values.get(date.toString());
             int color=0x278ba499;
             if(value!=null){
-                double fraction="check".equals(h.optString("source"))?1:value/max;
+                double fraction="check".equals(h.optString("source"))?1:Math.max(0,Math.min(1,value/max));
                 if(!"check".equals(h.optString("source"))&&"max".equals(h.optString("rule")))fraction=1-fraction;
                 color=Color.argb(88+(int)(167*fraction),dark?101:12,dark?227:123,dark?179:86);
             }

@@ -109,7 +109,7 @@ function localSize(){
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.10.0',field('昵称','name',data.name,'text','required maxlength="25"')+`
+ fullPage('用户中心 · 磨磨唧记 1.11.0',field('昵称','name',data.name,'text','required maxlength="25"')+`
  ${btn('preferences','设置','settings','guideLink')}
  <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
  <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
@@ -244,7 +244,8 @@ function reminderNote(){
 function installDeviceActions(){
  Object.assign(handlers,{
   pastePlan:()=>popup('粘贴 JSON','<textarea id="pastePlan" name="json" aria-label="粘贴 JSON" required placeholder="每次粘贴一段完整的 JSON" spellcheck="false" autofocus style="min-height:36vh"></textarea>',f=>importBackup(f.json.trim()),'预览导入'),
-  preferences:()=>fullPage('设置',btn('guide','权限','settings','outline')+btn('alerts','系统提醒','bell','outline')+
+  traceSettings:()=>traceSettings(),
+  preferences:()=>fullPage('设置',btn('traceSettings','Agent 调试','spark','outline')+btn('guide','权限','settings','outline')+btn('alerts','系统提醒','bell','outline')+
    btn('widgetHelp','桌面小组件','calendar','outline')+btn('sleepSettings','睡眠估算','clock','outline')),
   widgetHelp:()=>popup('桌面小组件','<p>长按桌面空白处 → 小组件 → 磨磨唧记。添加后点卡片右上角调整外观或选择内容。</p><p class="hint">轻点任务左侧完成，打卡可直接勾选或累加。倒计时关联任务的截止或开始时间。</p>'),
   mailConfig,mailTest:()=>Rixu.mailTest(),ringTest:()=>Rixu.ringTest(),retry:reload,rawBackup:()=>{const raw=readLocal();if(!raw||raw==='!read_error')throw Error('文件无法读取');sendFile('rixu-original.json',raw)},

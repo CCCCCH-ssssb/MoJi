@@ -67,10 +67,15 @@ public class Widgets extends AppWidgetProvider {
             case "finish":case "add":case "undo":
                 synchronized(Store.class){
                     WidgetModel model=snapshot(c);
-                    if(!model.apply(op,value,i.getStringExtra("date")))return;
+                    String day=i.getStringExtra("date");
+                    if(!model.apply(op,value,day)){
+                        notice(c,model.today.toString().equals(day)?"状态已变化，未重复保存":"日期已切换，本次未保存，请重新点击");
+                        return;
+                    }
                     Store.save(c,model.doc.toString());
                 }
-                Scheduler.sync(c);
+                notice(c,op.equals("undo")?"已撤销":op.equals("finish")?"任务已完成":"打卡已保存");
+                try{Scheduler.sync(c);}catch(Exception e){notice(c,"记录已保存，请打开应用检查提醒");}
                 new Handler(Looper.getMainLooper()).post(()->{
                     Main main=Main.visible;
                     if(main!=null&&main.ready)main.js("window.syncWidgetChanges()");
@@ -99,10 +104,10 @@ public class Widgets extends AppWidgetProvider {
         if(boundary==Long.MAX_VALUE){alarms.cancel(tick);return;}
         try{
             if(Build.VERSION.SDK_INT<31||alarms.canScheduleExactAlarms()){
-                alarms.setExact(AlarmManager.RTC,boundary,tick);return;
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,boundary,tick);return;
             }
         }catch(SecurityException ignored){}
-        alarms.set(AlarmManager.RTC,boundary,tick);
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,boundary,tick);
     }
 
     static PendingIntent link(Context c,Class<?> provider,int id,int view,String op,String value,String day){

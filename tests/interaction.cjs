@@ -92,6 +92,7 @@ const check=async()=>{
  form().ask.value='记录';const before=saveCount;await submit();assert.deepEqual(JSON.parse(query[3]).records,{});
  t.agentReply(query[0],'answer',JSON.stringify({answer:'预览',actions:[{skill:'health',kind:'exercise',kcal:201,title:'跑步',minutes:26},{skill:'expense',amount:9.2,type:'交通'},{skill:'goal',period:'2027',mode:'number',target:12,title:'读书',unit:'本'},{skill:'task',title:'学习',date:'2027-01-04',gap:0,end:'2027-01-07'},{skill:'note',period:'2027-01-01',text:'记录'}]}));
  assert.equal(saveCount,before);await click('applyAgent');assert.equal(t.data.health.length,2);assert.equal(t.data.tasks.length,8);assert.equal(t.data.expenses[1].cents,920);
+ assert.equal($('.receipt summary').textContent,'已确认写入 5 项');await click('close');
  // 助手与表单共用周期规则，改动先预览，不能越过用户附带的记录。
  const seriesContext=t.contextFor(['tasks'],'2027-01-01','2027-01-07','间隔练习');
  assert.equal(seriesContext.allowed.size,4);
@@ -129,7 +130,7 @@ const check=async()=>{
  assert.throws(()=>t.stageActions([{skill:'paper',title:'禁止',body:'内容',locked:true}],new Set()));
  await click('assistant');form().ask.value='记一笔';
  await submit();t.agentReply(query[0],'answer',JSON.stringify({answer:'保存',actions:[{skill:'note',period:'2029',text:'新年'}]}));
- await click('applyAgent');assert.equal(t.data.pages[0].blob,locked.blob);
+ await click('applyAgent');assert.equal(t.data.pages[0].blob,locked.blob);await click('close');
  assert.equal($('[data-act=readPage]'),null);await click('privateList');await t.noteResult(gate[0],false,'取消');assert.ok(!$('#modal').open);
  await click('privateList');await t.noteResult(gate[0],true,JSON.stringify({[t.data.pages[0].id]:'正文标题'}));const single=gate;await click('readPage');await click('close');await click('readPage');fill('body','私密编辑');await submit();await click('readPage');assert.equal(gate,single);assert.equal(form().body.value,'私密编辑');
  t.lockNotes();assert.equal($('#paperBody'),null);
@@ -476,7 +477,7 @@ async function checkTools(){
  await send();t.agentReply(query[0],'error','余额不足｜稍后重试');
  assert.match($('.aiFailure').textContent,/余额不足/);assert.equal(form().ask.value,'测试');
  await click('retryAI');t.agentReply(query[0],'answer',JSON.stringify({answer:'确认',actions:batch}));
- await click('applyAgent');
+ await click('applyAgent');await click('close');
  const access=t.contextFor(['habits','goals','books','categories','reviewAlerts'],day,day);
  const h=t.data.habits.at(-1),r=t.data.logs.at(-1);
  const changed=t.stageActions([{skill:'habit',id:r.id,memo:'补充'},{skill:'routine',id:h.id,paused:true},
@@ -517,11 +518,16 @@ async function checkAgentPlan(){
  reply('',[call('habitGoals',{items:[{...items[0],period:'Q1'}]})]);
  assert.ok(request().correction.error.includes('季度'));
  assert.deepEqual(request().records,{});
- reply('',[call('habitGoals',{items})]);
+ reply('',items.map(row=>call('habitGoals',{items:[row]})));
  await new Promise(resolve=>setTimeout(resolve,130));
  assert.equal(all('.proposal').length,8);
  assert.equal(t.data.habits.length,initial);
+ await click('editDraft','4');
+ $('#chatSheet [name=target]').value='2';$('#chatSheet form').requestSubmit();
+ assert.equal(t.data.habits.length,initial);
+ items[2].target=2;
  await click('applyAgent');
+ assert.match($('.receipt').textContent,/2 杯/);
  assert.equal(t.data.habits.length,initial+4);
  t.data.habits.slice(-4).forEach((h,i)=>{
   assert.equal(t.data.goals.slice(-4)[i].habitIds[0],h.id);
@@ -529,6 +535,30 @@ async function checkAgentPlan(){
   assert.equal(h.end,['2027-03-31','2027-06-30','2027-09-30','2027-12-31'][i]);
   assert.equal(h.rule,'max');assert.equal(h.target,items[i].target)
  });
+ const before=saveCount;
+ const waitPlan=()=>new Promise(resolve=>setTimeout(resolve,125));
+ await click('chatList');$('#chatSheet .current [data-open]').click();
+ assert.equal(all('.receiptRow').length,8);
+ assert.match(all('.receiptRow')[4].textContent,/2 杯/);
+ assert.equal($('.receipt').open,false);
+ await send('接着替我写入 Q3 的');
+ assert.ok(!JSON.stringify(request().history).includes('pair_'));
+ reply('已提交，请确认后再写入。');
+ assert.match(request().correction.error,/没有收到操作/);
+ assert.deepEqual(request().requiredQuarters,['Q3']);
+ const one=call('habitGoals',{items:[items[2]]});
+ reply('',[one,one]);await waitPlan();
+ assert.equal(all('.proposal').length,2);await click('cancelWrite');
+ assert.equal(saveCount,before);
+ await send('新建2027年四个季度的习惯和目标');
+ reply('',[call('habitGoals',{items:items.map((x,i)=>i?x:{...x,title:''})})]);await waitPlan();
+ assert.ok(request().correction);
+ reply('',[one]);await waitPlan();
+ assert.match(request().correction.error,/Q1.*Q2.*Q4/);
+ assert.equal(all('.proposal').length,0);
+ reply('',[call('habitGoals',{items})]);await waitPlan();
+ assert.equal(all('.proposal').length,8);await click('cancelWrite');
+ assert.equal(saveCount,before);
  await send('查开销');
  reply('需要今天的明细',[call('readRecords',{from:day,to:day,categories:['expenses']})]);
  assert.ok($('.readCard'));
@@ -538,5 +568,13 @@ async function checkAgentPlan(){
  assert.equal(query[0],approved);assert.ok($('.aiFailure'));
  assert.equal(form().ask.value,'查开销');assert.equal(all('.userBubble').at(-1).textContent,'查开销');
  await click('close');
+ const shared=t.data.habits.at(-4),[q1,q2]=t.data.goals.slice(-4);
+ shared.end='2027-06-30';q2.habitIds.push(shared.id);
+ const logs=JSON.stringify(t.data.logs);
+ t.handlers.manageHabits(q1.id);
+ $('#editor input[checked]').click();await submit();
+ assert.equal(t.data.goals.find(x=>x.id===q1.id).habitIds.length,0);
+ assert.ok(t.data.goals.find(x=>x.id===q2.id).habitIds.includes(shared.id));
+ assert.equal(JSON.stringify(t.data.logs),logs);await click('close');
  console.log('Passed pins, widget sync, quarterly pairs, repair and single-use consent')
 }

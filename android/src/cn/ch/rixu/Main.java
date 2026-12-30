@@ -199,6 +199,30 @@ public final class Main extends Activity {
         @JavascriptInterface public boolean saveChats(String value){
             try{ChatStore.save(Main.this,value);return true;}catch(Exception e){return false;}
         }
+        private android.util.AtomicFile traceFile(){
+            return new android.util.AtomicFile(new java.io.File(getNoBackupFilesDir(),"agent.trace"));
+        }
+        @JavascriptInterface public boolean traceEnabled(){
+            return getSharedPreferences("debug",0).getBoolean("trace",false);
+        }
+        @JavascriptInterface public void enableTrace(boolean enabled){
+            getSharedPreferences("debug",0).edit().putBoolean("trace",enabled).apply();
+        }
+        @JavascriptInterface public String readTrace(){
+            try{return ChatStore.read(traceFile());}catch(Exception e){return "[]";}
+        }
+        @JavascriptInterface public void writeTrace(String raw){
+            try{
+                if(raw.getBytes("UTF-8").length<=1048576&&new org.json.JSONArray(raw).length()<=20)
+                    ChatStore.save(traceFile(),raw);
+            }catch(Exception ignored){}
+        }
+        @JavascriptInterface public void copyTrace(String text){
+            runOnUiThread(()->{
+                android.content.ClipboardManager cb=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                cb.setPrimaryClip(android.content.ClipData.newPlainText("Agent",text));
+            });
+        }
         @JavascriptInterface public long chatSize(){return ChatStore.file(Main.this).getBaseFile().length();}
         @JavascriptInterface public String aiSettings(){return assistant.config();}
         @JavascriptInterface public boolean setAI(String provider,String model,String key,boolean forget){

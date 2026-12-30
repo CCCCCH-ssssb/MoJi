@@ -180,3 +180,8 @@ main .manageHead{display:flex;justify-content:space-between}
 #choiceSheet button[aria-pressed=true]{color:var(--pine);background:#e4f3eb;font-weight:600}
 @media(max-width:400px){main .reviewperiod .seg button{padding-inline:7px}}
 @media(max-width:350px){main .reviewperiod .seg button{padding-inline:5px;font-size:.78rem}main .reviewperiod .periodlabel{font-size:.81rem}}
+
+.goalMain{flex:1;min-width:0}
+.goalMain>.goalbody{width:100%}
+.goalHabitBadge{margin-top:6px;padding:5px 10px;background:#edf6f1;color:var(--pine);font-size:.8rem;border-radius:9px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.habitCaption{display:block;color:var(--sub);font-weight:400;margin-top:4px}

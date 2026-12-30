@@ -5,6 +5,10 @@ import org.json.*;
 
 public class WidgetTest {
     public static void main(String[] args)throws Exception{
+        assert WidgetModel.rowsPerPage(160,false,3)>=3;
+        assert WidgetModel.rowsPerPage(184,true,3)==3;
+        assert WidgetModel.rowsPerPage(184,true,4)==2;
+        assert WidgetModel.rowsPerPage(0,false,99)==1;
         LocalDateTime now=LocalDateTime.parse("2027-02-01T22:31:48");
         JSONObject data=new JSONObject().put("tasks",new JSONArray()).put("habits",new JSONArray())
             .put("logs",new JSONArray()).put("expenses",new JSONArray());

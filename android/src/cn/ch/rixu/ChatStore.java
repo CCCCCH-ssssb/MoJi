@@ -13,16 +13,16 @@ final class ChatStore {
     static AtomicFile file(Context c){
         return new AtomicFile(new File(c.getNoBackupFilesDir(),"conversations.v1"));
     }
-    static synchronized String read(Context c)throws Exception{
-        AtomicFile f=file(c);
+    static String read(Context c)throws Exception{return read(file(c));}
+    static synchronized String read(AtomicFile f)throws Exception{
         if(!f.getBaseFile().exists()&&!new File(f.getBaseFile()+".bak").exists())return "[]";
         byte[] sealed=f.readFully();
         try(GZIPInputStream in=new GZIPInputStream(new ByteArrayInputStream(Vault.open("chats",sealed)))){
             return Store.text(in);
         }
     }
-    static synchronized void save(Context c,String value)throws Exception{
-        AtomicFile f=file(c);
+    static void save(Context c,String value)throws Exception{save(file(c),value);}
+    static synchronized void save(AtomicFile f,String value)throws Exception{
         byte[] raw=value.getBytes(StandardCharsets.UTF_8);
         if(raw.length>LIMIT)throw new IOException();
         if(new JSONArray(value).length()==0){

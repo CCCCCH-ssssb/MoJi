@@ -265,6 +265,7 @@ function askAgent(fd){
  s.snapshot=dataRevision();
  s.turn={question:text||'请识别餐食并估算热量，生成一条饮食记录',photo:!!s.photo};
  s.requested=false;
+ Object.assign(s,{started:Date.now(),steps:[],intent:planIntent(s),minimum:{},best:null,duplicates:0});
  if(req)return readCard(s,req,ctx);
  sendRequest(s)
 }
@@ -273,12 +274,13 @@ function sendRequest(s,context={allowed:new Set(),payload:{}}){
  s.allowed=context.allowed;s.summaryOnly=!!p.summaryOnly;
  const msg={request:s.turn.question,records:p};
  if(s.mode)msg.selectedDay=s.end;
+ if(s.correction)msg.correction=s.correction;
+ if(s.intent.quarters.length)msg.requiredQuarters=s.intent.quarters;
  if(s.chat){
   if(!s.correction&&!s.expanded)s.retryAttachment=s.attachment;
   msg.history=chatHistory(s.chat);
   if(s.chat.memory)msg.memory=s.chat.memory;
   if(s.requested)msg.tool='readRecords';
-  if(s.correction)msg.correction=s.correction;
   msg.tools=agentTools(s,msg);
   $('#askText').value='';$('#askText').oninput();
   handlers.detachRecords();
@@ -293,6 +295,7 @@ function sendRequest(s,context={allowed:new Set(),payload:{}}){
  catch(e){agentReply(s.id,'error','发送失败，请重试')}
 }
 function failRequest(s,message,upstream=false){
+ const lines=s.turn&&s.started?audit(s,s.steps.at(-1)?.startsWith('校验')?'未写入':'请求中止'):[];
  if(s.chat&&s.turn)s.failed={question:s.turn.question};
  if(upstream&&s.chat&&s.retryAttachment)setAttachment(s.retryAttachment);
  if(s.chat&&s.photo)displayPhoto(s,s.photo);
@@ -306,15 +309,24 @@ function failRequest(s,message,upstream=false){
   status.innerHTML=`<div class="aiFailure"><strong>${esc(title)}</strong><p>${esc(detail)}</p><div>
    ${btn('aiConfig','AI 设置','settings','textbtn')}${btn('retryAI','重试','repeat','textbtn')}</div></div>`
  }
+ if(lines.length)status.insertAdjacentHTML('beforeend',stepHTML(lines));
  if(s.chat)renderConversation();
  setSending(s,false);scrollResult(s)
 }
 function finishAnswer(s,answer,outcome=''){
+ const turn=s.turn;
+ turn.steps=audit(s,outcome||'完成答复');
  if(s.chat){
   $('#agentStatus').textContent='';
   s.photo='';rememberTurn(s,answer,outcome)
  }else{
-  displayAnswer(answer);s.turn=null
+  displayAnswer(answer);s.turn=null;
+  if(turn.receipt){
+   $('#askText').value='';s.photo='';$('#photoBox').replaceChildren();
+   for(const el of modal.querySelectorAll('[name=ctx]'))el.checked=false;
+   $('#editor').onchange?.()
+  }
+  $('#agentStatus').insertAdjacentHTML('beforeend',receiptHTML({...turn,outcome})+(outcome?stepHTML(turn.steps):''))
  }
  s.snapshot=null;s.allowed=null;s.stage=null;
  $('#changes').replaceChildren();setSending(s,false);scrollResult(s)
@@ -343,13 +355,15 @@ function agentReply(key,kind,value){
   return
  }
  if(kind==='delta')return streamText(s,value);
- if(kind==='error')return failRequest(s,value,true);
- let nativePlan=false;
+ if(kind==='error'){s.steps.push('上游或网络异常');return failRequest(s,value,true)}
+ let nativePlan=false,packet;
  try{
-  let result=JSON.parse(value);
+  packet=JSON.parse(value);
+  let result=packet;
+  s.duplicates=0;s.refOffset=0;
+  if(kind!=='validate')observePacket(s,packet);
   if(s.chat&&Array.isArray(result.calls)){
    nativePlan=true;
-   const packet=result;
    result=parseCalls(s,packet);
    if(result.expand){
     s.expanded=true;
@@ -366,27 +380,27 @@ function agentReply(key,kind,value){
   if(!Array.isArray(result.actions))throw Error('请重试，回复缺少操作列表。');
   const answer=typeof result.answer==='string'?result.answer.trim():'';
   if(result.read){
+   if(s.photo)throw Error("请单独附带记录后再发送，照片不会自动重传");
    if(!s.chat||s.requested||s.turn.scope||result.actions.length)throw Error('请分开查询与写入，或手动附带需要的记录');
    s.requested=true;
    return readCard(s,result.read,prepareRead(result.read),answer)
   }
-  if(!result.actions.length)return finishAnswer(s,answer||'没有可用结果，请补充信息。');
-  if(s.summaryOnly)throw Error('汇总模式只支持分析，请缩短日期范围后再操作');
-  const staged=stageActions(result.actions,s.allowed);
-  s.stage=staged;s.answer=answer||'请核对以下变更';
-  displayAnswer(s.answer);
-  $('#changes').innerHTML='<h2>确认以下变更</h2>'+staged.preview.map(x=>`<div class="proposal ${x.remove?'red':''}"><b>${esc(x.heading)}</b><p>${esc(x.detail)}</p></div>`).join('')+
-   '<div class="chatActions">'+btn('cancelWrite','取消','','outline')+
-   btn('applyAgent',staged.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+staged.preview.length+' 项','check','primary')+'</div>';
-  setSending(s,false);scrollResult(s)
-  }catch(e){
-  if(nativePlan&&!s.turn.scope&&!s.photo&&s.repairs<2&&s.snapshot===dataRevision()){
-   s.repairs++;
-   s.correction={error:e instanceof SyntaxError?'工具参数必须为完整的 JSON 对象':e.message.slice(0,180),
-    previous:JSON.parse(value).calls.slice(0,30).map(c=>({name:c.name,arguments:c.arguments?.slice(0,1500)}))};
-   return sendRequest(s)
+  if(!result.actions.length){
+   requireActions(s,answer);
+   return finishAnswer(s,answer||'没有可用结果，请补充信息。')
   }
-  if(nativePlan)return failRequest(s,'计划未通过校验｜'+(e instanceof SyntaxError?'工具参数不完整，请重试':e.message)+'。本次没有写入。',true);
+  if(s.summaryOnly)throw Error('汇总模式只支持分析，请缩短日期范围后再操作');
+  checkCoverage(s,result.actions);
+  previewDraft(s,result.actions);
+  setSending(s,false);scrollResult(s)
+ }catch(e){
+  const reason=e instanceof SyntaxError?'工具参数必须为完整的 JSON 对象':e.message;
+  const category=['季度','冲突','遗漏','没有收到操作','关联','授权','数值','格式'].find(k=>reason.includes(k));
+  s.steps.push('校验：'+(category||'参数或结构异常'));
+  if((nativePlan||!s.chat&&s.intent.write)&&!s.turn.scope&&!s.photo&&s.repairs<2&&s.snapshot===dataRevision())
+   return repairPlan(s,packet,reason);
+  if(nativePlan||s.intent.write)return failRequest(s,'计划未通过校验｜'+
+   (reason.startsWith('没有收到操作')?'助手只回复了文字，没有生成操作卡':reason)+'。本次没有写入。',true);
   if(e instanceof SyntaxError)return failRequest(s,'回复格式异常｜没有收到完整的回答，本次没有写入。请重试。',true);
   failRequest(s,e.message)
  }
@@ -431,19 +445,25 @@ function installAI(){
    const s=agentSession;
    if(s?.pending)failRequest(s,'已取消，没有发送本机记录')
   },
+  editDraft:k=>editDraft(Number(k)),
   cancelWrite:()=>{
    const s=agentSession;
-   if(s?.stage)finishAnswer(s,s.answer,'已取消，未写入')
+   if(s?.stage)finishAnswer(s,'','已取消，未写入')
   },
   applyAgent:()=>{
    const s=agentSession;
-   if(!s?.stage||s.busy)return;
+   if(!s?.stage||s.busy||saving)return;
    if(s.snapshot!==dataRevision())return failRequest(s,'记录已变化，请重新发送');
-   return change(d=>applyAIPlan(d,s.stage.d),'已保存到磨磨唧记',()=>{
-    if(s.chat)finishAnswer(s,s.answer,'已确认写入 '+s.stage.preview.length+' 项');
-    else discardAI();
-    if(page==='board')filter='todo'
-   },!!s.chat)
+   const stage=s.stage;
+   return change(d=>applyAIPlan(d,stage.d),'已保存到磨磨唧记',()=>{
+    if(page==='board')filter='todo';
+    if(s!==agentSession)return;
+    s.turn.receipt=stage.preview.map(({heading,detail,period})=>({heading,period,detail:detail.length>800?detail.slice(0,800)+'…':detail}));
+    finishAnswer(s,planSummary(stage.actions),'已确认写入 '+stage.preview.length+' 项')
+   },true,()=>{
+    s.steps.push('本机保存失败');
+    $('#agentStatus').innerHTML='保存失败，未写入。请核对后重试。'+stepHTML(audit(s,'写入失败'))
+   })
   }
  })
 }

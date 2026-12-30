@@ -48,7 +48,7 @@ const sortT=(a,b)=>(a.date+(a.time||'00:00')).localeCompare(b.date+(b.time||'00:
 function empty(t,k='leaf'){return `<div class="empty">${ic(k,29)}<p>${t}</p></div>`}
 function goalRow(g,compact=false){
  const [v,t,p]=progress(g),unit=['number','sum'].includes(g.mode)?g.unit:'项',color=colors[g.c],parent=data.goals.find(a=>a.id===g.parent);
- return `<div data-goal="${g.id}" class="goalrow" style="--accent:${color}"><button data-act="editGoal" data-id="${g.id}" class="goalbody"><div class="between"><strong><i></i>${esc(g.title)}</strong><b>${p}%</b></div>${meter(p,color)}<div class="meta">${round2(v)} / ${t} ${esc(unit)}${parent?' · '+esc(parent.title):g.source?' · 自动统计':g.mode==='sum'?' · 数值累计':g.mode==='children'?' · 下级达成':' · 综合进度'}</div></button>${compact?'':g.source?ib('sourceView','right','查看来源',g.id):g.mode==='number'?ib('increase','plus','记录进度',g.id,'roundplus'):ib('linked','right','查看关联内容',g.id)}</div>`
+ return `<div data-goal="${g.id}" class="goalrow" style="--accent:${color}"><div class="goalMain"><button type="button" data-act="editGoal" data-id="${g.id}" class="goalbody"><div class="between"><strong><i></i>${esc(g.title)}</strong><b>${p}%</b></div>${meter(p,color)}<div class="meta">${round2(v)} / ${t} ${esc(unit)}${parent?' · '+esc(parent.title):g.source?' · 自动统计':g.mode==='sum'?' · 数值累计':g.mode==='children'?' · 下级达成':' · 综合进度'}</div></button>${goalHabitBadge(g)}</div>${compact?'':g.source?ib('sourceView','right','查看来源',g.id):g.mode==='number'?ib('increase','plus','记录进度',g.id,'roundplus'):ib('linked','right','查看关联内容',g.id)}</div>`
 }
 function monthlyStrip(){
  const m=mon(selected),list=data.goals.filter(g=>g.period===m),n=list.length;
@@ -195,6 +195,7 @@ const handlers={
  addGoal:k=>goalForm(null,k||scope),editGoal:k=>goalForm(data.goals.find(g=>g.id===k)),
  delGoal:k=>popup('删除目标','<p>已有任务和下级目标会保留，仅解除关联。</p>',()=>change(d=>{d.goals=d.goals.filter(g=>g.id!==k);d.goals.forEach(g=>{if(g.parent===k)g.parent=''});for(const {task} of taskTree(d.tasks))if(task.goal===k)task.goal=''},'目标已删除'),'确认删除'),
  increase:k=>{const g=data.goals.find(g=>g.id===k);popup('记录进度','<p>'+esc(g.title)+' · '+g.value+' / '+g.target+' '+esc(g.unit)+'</p>'+field('本次增加','inc',1,'number','required min="0.01" max="1000000000" step="0.01" autofocus'),f=>change(d=>{d.goals.find(g=>g.id===k).value=+(g.value+Number(f.inc)).toFixed(2)},'进度已更新'))},
+ manageHabits:key=>manageGoalHabits(key),
  linked:k=>showGoalLinks(k),
  child:key=>{
   const [k,kind]=key.split(':');
@@ -213,16 +214,16 @@ document.addEventListener('click',e=>{
  if(toggle)toggle.textContent=data.goals.some(g=>g.period.startsWith(periodKey())&&closedPeriods.has(g.period))?'全部展开':'全部收起'
 });
 document.addEventListener('click',async e=>{const el=e.target.closest('button[data-act]');if(!el||saving)return;const k=el.dataset.act;try{await handlers[k](el.dataset.id);if(['page','date','today','mini','step','view','filter','period','scope','openMonth','toGoals'].includes(k))render()}catch(err){toast(err.message)}});
-async function change(mut,msg,after,keep=false){
+async function change(mut,msg,after,keep=false,onFailure){
  if(saving)return;saving=true;
+ const base=data;
  try{
  const next=JSON.parse(JSON.stringify(data));mut(next);if(!valid(next))throw Error('请检查日期、数值或目标关联');
- const base=data;
  if(native&&Rixu.alarmState)await requestReminderAccess(base,next);
  if(base!==data)throw Error('桌面数据已更新，请重新核对');
  persist(next);
  data=next;if(!keep)modal.close();if(after)after();if(!keep&&typeof resumeTrend==='function')resumeTrend();render();
  if(keep&&modal.open){if(modal.querySelector('[data-act=slot]'))return agenda(selected);const q=$('input[name=q]');if(q)q.oninput();else{const task=modal.querySelector('.taskbody');if(task){const t=taskBy(task.dataset.id);if(t?.goal)handlers.linked(t.goal)}}}
  if(msg)toast(msg)
- }catch(e){toast('未保存：'+e.message)}finally{saving=false}
+ }catch(e){if(data===base)onFailure?.();toast((data===base?'未保存：':'请重新核对：')+e.message)}finally{saving=false}
 }

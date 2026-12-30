@@ -2,4 +2,4 @@
     android:minWidth="180dp" android:minHeight="110dp"
     android:targetCellWidth="3" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget" android:previewImage="@drawable/icon"/>
+    android:initialLayout="@layout/widget" android:previewImage="@drawable/preview_moment"/>
