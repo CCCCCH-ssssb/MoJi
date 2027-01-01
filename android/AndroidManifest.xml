@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.ch.rixu" android:versionName="1.11.0" android:versionCode="18">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.ch.rixu" android:versionName="1.11.1" android:versionCode="19">
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
@@ -25,6 +25,7 @@
             android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
         <service android:name=".AlarmSound" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".MailJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+        <service android:name=".ReminderCheck" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
         <receiver android:name=".Scheduler" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

@@ -108,18 +108,40 @@ function localSize(){
  const bytes=native?Rixu.size()+Number(Rixu.chatSize?.()||0):new Blob([JSON.stringify(data)]).size;
  return bytes>=1048576?(bytes/1048576).toFixed(2)+' MB':bytes>=1024?(bytes/1024).toFixed(1)+' KB':bytes+' B'
 }
+// 常用功能放在个人页，导入和导出集中在数据管理页，减少误触。
+function profileGroup(title,rows){
+ return `<section class="profileGroup"><h3>${title}</h3><div>${rows.map(([action,icon,label,detail=''])=>
+  btn(action,`<span>${label}</span><small>${esc(detail)}</small>${ic('right',16)}`,icon,'profileRow')).join('')}</div></section>`
+}
 function settings(){
- fullPage('用户中心 · 磨磨唧记 1.11.0',field('昵称','name',data.name,'text','required maxlength="25"')+`
- ${btn('preferences','设置','settings','guideLink')}
- <div class="backup">${btn('aiConfig','AI 设置','spark','outline')}${btn('alerts','系统提醒','bell','outline')}</div>
- <div class="backup">${btn('mailConfig','邮件设置','mail','outline')}${btn('sleepSettings','睡眠估算','clock','outline')}</div>
- <div class="storage"><b>${native?'本机加密数据':'浏览器本地数据'} · ${localSize()}</b>
+ const stats=[['任务',data.tasks.length],['习惯',data.habits.length],['笔记',data.pages.length],['目标',data.goals.length]];
+ const config=getConfig(),provider=config.active;
+ const reminder=native&&Rixu.alarmState?JSON.parse(Rixu.alarmState()):null;
+ const hint=!reminder?'':!reminder.enabled?'响铃通知已关':!Rixu.exact()?'检查精确定时':reminder.restricted?'检查后台权限':'';
+ fullPage('用户中心',`<section class="profileHero">
+  <button type="button" data-act="editName" aria-label="编辑昵称"><span class="profileAvatar">${ic('user',25)}</span>
+   <strong>${esc(data.name)}</strong>${ic('pen',16)}</button>
+  <div class="profileStats">${stats.map(([label,count])=>`<span><b>${count}</b>${label}</span>`).join('')}</div></section>`+
+  profileGroup('常用功能',[
+   ['alerts','bell','系统提醒',hint],['aiConfig','spark','AI 设置',config[provider].ready?provider:'未配置'],
+   ['mailConfig','mail','邮件设置'],['sleepSettings','clock','睡眠估算']])+
+  profileGroup('数据与工具',[
+   ['manageData','book','数据管理与备份',localSize()],['widgetHelp','calendar','桌面小组件'],
+   ['preferences','settings','设置','权限与调试']])+
+  '<small class="profileVersion">磨磨唧记 · 1.11.1</small>',null,null,null,'profilePage');
+}
+function editName(){
+ popup('编辑昵称',field('昵称','name',data.name,'text','required maxlength="25"'),
+  f=>change(d=>{d.name=validateTitle(f.name)},'昵称已保存',settings))
+}
+function manageData(){
+ fullPage('数据管理与备份',`<div class="storage"><b>${native?'本机加密数据':'浏览器本地数据'} · ${localSize()}</b>
  <p class="hint">${data.habits.length} 个习惯 · ${data.pages.length} 篇笔记 · ${data.tasks.length} 条任务 · ${data.goals.length} 个目标 · ${data.health.length} 条健康 · ${data.expenses.length} 笔开销 · ${Object.keys(data.notes).length} 条手记</p></div>
  <div class="backup">${btn('export','导出完整备份','','outline')}${btn('import','导入 JSON','','outline')}</div>
  ${btn('pastePlan','粘贴 JSON','book','outline')}
  ${btn('reports','导出 CSV 分析表','chart','outline')}
  <p class="hint">本机记录与 API 密钥分开加密。导出的 JSON 和 CSV 是明文，不含密钥和 AI 会话，请私密保存。加密笔记仅在原安装可解密，CSV 不导出私密内容。换机、清数据或卸载前，请先取消笔记加密，再导出完整备份。</p>
- <input hidden id="restore" type="file" accept=".json,application/json">`,f=>change(d=>{d.name=validateTitle(f.name)},'昵称已保存'));
+ <input hidden id="restore" type="file" accept=".json,application/json">`,null,null,null,'dataPage');
  $('#restore').onchange=async e=>{const file=e.target.files[0];if(file)importBackup(await file.text())}
 }
 function csvString(rows){
@@ -172,9 +194,9 @@ function tagManager(){
 }
 function alerts(){
  const a=data.reviewAlerts;
- popup('系统提醒',`
- ${field('响铃时长（秒）','seconds',a.seconds||30,'number','required min="5" max="180" step="1"')}<small>使用系统闹钟音量。点通知可关闭或延后 5 分钟。</small>
- <label class="switch"><span>后台音量变化时顺延<small>仅响铃期间监听，音量到边界或部分系统可能无法感知。</small></span><input type="checkbox" name="volumeKey" ${a.volumeKey!==false?'checked':''}></label>
+ popup('系统提醒',`<div id="permission"></div>
+ ${field('响铃时长（秒）','seconds',a.seconds||30,'number','required min="5" max="180" step="1"')}<small>使用系统闹钟音量。超时自动延后 5 分钟，与手动延后共用次数。次数用完或点「关闭」即结束，测试铃声不会自动延后。</small>
+ <label class="switch"><span>后台音量变化时顺延<small>响铃时调整音量可停铃并延后 5 分钟，次数用完即关闭。音量已到边界时请用通知。</small></span><input type="checkbox" name="volumeKey" ${a.volumeKey!==false?'checked':''}></label>
  <label class="switch"><span>息屏时顺延<small>包括自动息屏，无法区分电源键。已锁屏时请用音量键或通知。</small></span><input type="checkbox" name="screenOff" ${a.screenOff?'checked':''}></label>
  <h2>复盘提醒</h2>${channelSelect(a.channel)}
  ${[['month','每月最后一天'],['quarter','每季度最后一天'],['year','每年 12 月 31 日']].map(([v,l],i)=>`<label class="switch"><span>${['月度','季度','年度'][i]}复盘<small>${l}</small></span><input type="checkbox" name="${v}" ${a[v]?'checked':''}></label>`).join('')}
@@ -198,7 +220,26 @@ function updatePermission(){
  ${s.audioAt?'<p class="hint">最近响铃 '+wall(s.audioAt)+' · '+esc(s.audio)+'</p>':''}
  <div class="between">${on?btn('test','测试消息','','textbtn'):''}${s.enabled?btn('ringTest','测试铃声','','textbtn')+btn('trial',testing?'取消测试':'1 分钟后响铃','','textbtn',testing?'off':'on'):''}</div>
  <div class="between"><small>${s.restricted?'后台运行受限':'锁屏或划掉后没响？'}</small>${btn('appPower','后台设置','','textbtn')}</div>
- <small>允许后台运行、自启动，并检查闹钟音量。精确响铃可能显示系统闹钟图标。</small></details></div>`
+ <small>允许后台运行、自启动，并检查闹钟音量。精确响铃可能显示系统闹钟图标。</small>
+ ${btn('alarmDiagnostics','查看提醒诊断记录','clock','textbtn')}</details></div>`
+}
+// 诊断只在本机展示，复制时只取原生层生成的脱敏事件。
+function alarmDiagnostics(){
+ if(!native||!Rixu.readReminderTrace)return toast('请在新版安卓应用中查看提醒诊断');
+ const box=chatSheet('提醒诊断',`<label class="switch">本机调试记录<input type="checkbox" ${Rixu.reminderTraceEnabled()?'checked':''}></label>
+  <p class="hint">默认在本机保留最近 80 个事件，时间为北京时间。不含任务内容，不随备份导出。关闭后停止新增。</p>
+  <div class="chatActions"><button data-refresh class="outline">刷新</button><button data-copy class="outline">复制</button><button data-clear class="outline red">清除</button></div>
+  <div class="reminderEvents"></div>`);
+ const refresh=()=>{
+  const text=Rixu.readReminderTrace();
+  box.querySelector('.reminderEvents').textContent=text||'暂无记录';
+  box.querySelector('[data-copy]').disabled=!text
+ };
+ box.querySelector('input').onchange=e=>Rixu.enableReminderTrace(e.target.checked);
+ box.querySelector('[data-refresh]').onclick=refresh;
+ box.querySelector('[data-clear]').onclick=()=>{Rixu.clearReminderTrace();refresh();box.querySelector('output').textContent='已清除'};
+ box.querySelector('[data-copy]').onclick=()=>{Rixu.copyTrace(Rixu.readReminderTrace());box.querySelector('output').textContent='已复制'};
+ refresh()
 }
 function handleBack(){
  const access=$('.permissionPrompt');if(access){access.close();return true}
@@ -244,9 +285,10 @@ function reminderNote(){
 function installDeviceActions(){
  Object.assign(handlers,{
   pastePlan:()=>popup('粘贴 JSON','<textarea id="pastePlan" name="json" aria-label="粘贴 JSON" required placeholder="每次粘贴一段完整的 JSON" spellcheck="false" autofocus style="min-height:36vh"></textarea>',f=>importBackup(f.json.trim()),'预览导入'),
-  traceSettings:()=>traceSettings(),
-  preferences:()=>fullPage('设置',btn('traceSettings','Agent 调试','spark','outline')+btn('guide','权限','settings','outline')+btn('alerts','系统提醒','bell','outline')+
-   btn('widgetHelp','桌面小组件','calendar','outline')+btn('sleepSettings','睡眠估算','clock','outline')),
+  editName,manageData,alarmDiagnostics,traceSettings:()=>traceSettings(),
+  preferences:()=>fullPage('设置',profileGroup('系统与权限',[
+   ['guide','settings','权限'],['alerts','bell','系统提醒'],['widgetHelp','calendar','桌面小组件'],['sleepSettings','clock','睡眠估算']])+
+   profileGroup('本机诊断',[['traceSettings','spark','Agent 调试'],['alarmDiagnostics','clock','提醒诊断']]),null,null,null,'preferencesPage'),
   widgetHelp:()=>popup('桌面小组件','<p>长按桌面空白处 → 小组件 → 磨磨唧记。添加后点卡片右上角调整外观或选择内容。</p><p class="hint">轻点任务左侧完成，打卡可直接勾选或累加。倒计时关联任务的截止或开始时间。</p>'),
   mailConfig,mailTest:()=>Rixu.mailTest(),ringTest:()=>Rixu.ringTest(),retry:reload,rawBackup:()=>{const raw=readLocal();if(!raw||raw==='!read_error')throw Error('文件无法读取');sendFile('rixu-original.json',raw)},
   export:()=>sendFile('rixu-backup-'+today()+'.json',JSON.stringify(data)),

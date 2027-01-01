@@ -13,6 +13,18 @@ public class PlanTest {
     if(!found.equals(Arrays.asList(names)))throw new AssertionError(found+" vs "+Arrays.toString(names));
   }
   public static void main(String[] args)throws Exception{
+    checkRingControls();
+    // 北京时间跨年。今晚的响铃不能掩盖次日的独立复核，零点附近不安排迟到任务。
+    long evening=utc("2026-12-31T14:00:00"),midnight=utc("2026-12-31T16:00:00");
+    SortedSet<Long> rings=new TreeSet<>();
+    assert Plan.nextCheck(rings,evening)==0;
+    rings.add(evening+60000);rings.add(midnight+60000);
+    assert Plan.nextCheck(rings,evening)==0;
+    rings.add(midnight+8*Plan.HOUR);
+    assert Plan.nextCheck(rings,evening)==midnight+7*Plan.HOUR+30*60000;
+    assert Plan.nextCheck(rings,midnight)==0;
+    rings.add(midnight+15*60000);
+    assert Plan.nextCheck(rings,evening)==midnight;
     JSONArray tasks=new JSONArray();
     for(String id:new String[]{"a","b","failed","done","silent"}){
       tasks.put(new JSONObject().put("id",id).put("title","练习").put("done",id.equals("done"))
@@ -99,5 +111,32 @@ public class PlanTest {
     w.event(utc("2026-12-26T22:20:00"),true);
     if(w.results().length()!=1||w.results().getJSONObject(0).getInt("minutes")!=720)throw new AssertionError(w.results());
     System.out.println("Reminder, channel and sleep checks passed");
+  }
+  // 真实通知与按键由 Android 分发，这里只验证事件处理策略和时间计算。
+  static void checkRingControls(){
+    for(String broken:new String[]{"","0","0:-1","NaN:1","1:2:3"})assert RingRound.read(broken)==null;
+    RingInput locked=new RingInput(null,false);
+    assert !locked.screenChanged(false)&&!locked.volumeChanged(new int[]{2,3,4});
+    assert !locked.screenChanged(true)&&locked.screenChanged(false)&&!locked.screenChanged(false);
+    RingInput awake=new RingInput(new int[]{2,3,4},true);
+    assert !awake.volumeChanged(new int[]{2,3,4})&&awake.volumeChanged(new int[]{2,4,4});
+    assert !awake.screenChanged(false)&&!awake.volumeChanged(new int[]{2,2,4});
+
+    long end=utc("2026-12-31T15:59:30");
+    assert !RingRound.autoDefer(false,false,0,2)&&!RingRound.autoDefer(true,true,0,2);
+    for(int limit=0;limit<=10;limit++){
+      for(int n=0;n<=limit;n++){
+        RingRound current=new RingRound(n,0);
+        assert current.respond(false,limit,end)==null;
+        boolean repeat=RingRound.autoDefer(true,false,n,limit);
+        assert repeat==(n<limit);
+        RingRound next=current.respond(repeat,limit,end);
+        if(!repeat){assert next==null;continue;}
+        assert next.number==n+1&&next.next==utc("2026-12-31T16:04:30");
+        assert !next.accepts(n)&&!next.accepts(n+1);
+        // 自动顺延后再次手动延后，仍受原上限约束。
+        assert (new RingRound(next.number,0).respond(true,limit,next.next)!=null)==(n+1<limit);
+      }
+    }
   }
 }

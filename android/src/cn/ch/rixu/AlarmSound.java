@@ -15,9 +15,14 @@ public final class AlarmSound extends Service {
     static final String FALLBACK="rixu.alarm.fallback.1";
     private final Handler timer=new Handler(Looper.getMainLooper());
     private MediaPlayer player;
+    // 当前这轮是否已开始播放，避免把准备失败当作无人应答。
+    private boolean played;
     private Intent active;
-    private final RingSignals signals=new RingSignals(this,()->{
-        if(active!=null)Scheduler.respond(this,active,true);
+    private final RingSignals signals=new RingSignals(this,source->{
+        if(active!=null){
+            ReminderTrace.record(this,source);
+            Scheduler.respond(this,active,true);
+        }
     });
     static int number(Intent i){return i.getStringExtra("key").hashCode()|1;}
     static PendingIntent action(Context c,Intent i,String action){
@@ -32,7 +37,7 @@ public final class AlarmSound extends Service {
         Notification.Builder b=new Notification.Builder(c,fallback?FALLBACK:Scheduler.RING)
             .setSmallIcon(R.drawable.notice).setColor(0xff15634f)
             .setContentTitle(i.getStringExtra("title"))
-            .setContentText(more?"点此关闭或延后 5 分钟":"点此关闭 · 本次不再重复")
+            .setContentText(playing&&autoDefer(i,true)?"超时自动延后 5 分钟 · 点此关闭":more?"点此关闭或延后 5 分钟":"点此关闭 · 本次不再重复")
             .setContentIntent(controls)
             .setAutoCancel(false).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_ALARM).setOnlyAlertOnce(!fallback);
@@ -43,12 +48,15 @@ public final class AlarmSound extends Service {
         return b.build();
     }
     static void audio(Context c,String result){
+        ReminderTrace.record(c,result);
         Scheduler.state(c).edit().putLong("audioAt",System.currentTimeMillis()).putString("audio",result).apply();
     }
     static void start(Context c,Intent i){
         NotificationManager nm=c.getSystemService(NotificationManager.class);
         NotificationChannel ch=nm.getNotificationChannel(Scheduler.RING);
-        if(!nm.areNotificationsEnabled()||ch==null||ch.getImportance()==0)return;
+        if(!nm.areNotificationsEnabled()||ch==null||ch.getImportance()==0){
+            ReminderTrace.record(c,"响铃通道不可用");return;
+        }
         audio(c,"已请求响铃服务");
         try{c.startForegroundService(i.setClass(c,AlarmSound.class));}
         catch(RuntimeException restricted){
@@ -66,6 +74,10 @@ public final class AlarmSound extends Service {
     }
     static boolean canDefer(Intent i){
         return i.getIntExtra("round",0)<i.getIntExtra("limit",2);
+    }
+    static boolean autoDefer(Intent i,boolean played){
+        return RingRound.autoDefer(played,"ring".equals(i.getStringExtra("key")),
+            i.getIntExtra("round",0),i.getIntExtra("limit",2));
     }
     static void receive(Context c,Intent i){
         if(i.getAction().startsWith(AGAIN)){
@@ -100,8 +112,10 @@ public final class AlarmSound extends Service {
     }
     static boolean handleKey(KeyEvent event){
         if(instance==null||instance.active==null||!volume(event))return false;
-        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+            ReminderTrace.record(instance,"前台音量键");
             Scheduler.respond(instance,instance.active,true);
+        }
         return true;
     }
     static void showActive(Main main){
@@ -112,7 +126,7 @@ public final class AlarmSound extends Service {
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent i,int flags,int startId){
         instance=this;
-        if(!Scheduler.current(this,i)){
+        if(i==null||!Scheduler.current(this,i)){
             if(active==null)stopSelf(startId);
             return START_NOT_STICKY;
         }
@@ -123,14 +137,20 @@ public final class AlarmSound extends Service {
         active=i;
         startForeground(number(i),build(this,i,true,false));
         if(Main.visible!=null)showActive(Main.visible);
-        audio(this,"响铃服务已启动");
-        int seconds=30;
+        audio(this,"响铃服务已启动 · 第 "+(i.getIntExtra("round",0)+1)+" 轮");
+        JSONObject settings=null;
         try{
-            JSONObject settings=new JSONObject(Store.load(this)).getJSONObject("reviewAlerts");
-            seconds=settings.optInt("seconds",30);
-            signals.start(settings.optBoolean("volumeKey",true),settings.optBoolean("screenOff"));
-        }catch(Exception ignored){}
-        timer.postDelayed(()->finish(true),Math.max(5,Math.min(180,seconds))*1000L);
+            settings=new JSONObject(Store.load(this)).optJSONObject("reviewAlerts");
+        }catch(Exception ignored){ReminderTrace.record(this,"读取响铃设置失败，采用默认值");}
+        if(settings==null)settings=new JSONObject();
+        int seconds=Math.max(5,Math.min(180,settings.optInt("seconds",30)));
+        boolean volume=settings.optBoolean("volumeKey",true),screenOff=settings.optBoolean("screenOff");
+        try{
+            signals.start(volume,screenOff);
+            ReminderTrace.record(this,"时长 "+seconds+" 秒 · 音量监听 "+(volume?"开":"关")+" · 息屏 "+(screenOff?"开":"关")+
+                " · 全屏权限 "+(fullScreenAllowed(this)?"开":"关"));
+        }catch(Exception ignored){ReminderTrace.record(this,"启动按键监听失败");}
+        timer.postDelayed(this::timeout,seconds*1000L);
         try{
             player=new MediaPlayer();
             player.setAudioAttributes(ATTR);
@@ -139,7 +159,7 @@ public final class AlarmSound extends Service {
             player.setLooping(true);
             player.setOnPreparedListener(p->{
                 if(player!=p)return;
-                try{p.start();audio(this,"已开始播放");}
+                try{p.start();played=true;audio(this,"已开始播放");}
                 catch(RuntimeException ex){playbackFailed();}
             });
             player.setOnErrorListener((p,w,e)->{if(p==player)playbackFailed();return true;});
@@ -147,11 +167,27 @@ public final class AlarmSound extends Service {
         }catch(Exception unavailable){playbackFailed();}
         return START_NOT_STICKY;
     }
+    // 与按键和通知走同一轮次校验，重复回调不会多登记一轮。最后一轮保留通知。
+    private void timeout(){
+        if(active==null)return;
+        if(autoDefer(active,played)){
+            audio(this,"超时自动顺延");
+            Scheduler.respond(this,active,true);
+            if(active!=null)finish(false);
+        }else{
+            audio(this,played?"超时停铃，不再自动顺延":"播放准备超时");
+            finish(true);
+        }
+    }
     private void playbackFailed(){audio(this,"铃声播放失败");finish(true);}
     private void release(boolean keep){
+        played=false;
         signals.stop();
         timer.removeCallbacksAndMessages(null);
-        if(player!=null){player.release();player=null;}
+        if(player!=null){
+            player.release();player=null;
+            ReminderTrace.record(this,"音频已释放");
+        }
         if(active!=null){
             stopForeground(keep?STOP_FOREGROUND_DETACH:STOP_FOREGROUND_REMOVE);
             if(keep)getSystemService(NotificationManager.class).notify(number(active),build(this,active,false,false));

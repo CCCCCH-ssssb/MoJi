@@ -229,8 +229,97 @@ const check=async()=>{
  await checkChats();
  await checkTools();
  await checkAgentPlan();
+ await checkMealAndProfile();
  console.log('Passed forms, charts, migration, AI staging and navigation');w.close()
 };
+// 模拟原生桥接，仅使用虚构的照片和响应。测试不读取外部记录，也不发网络请求。
+async function checkMealAndProfile(){
+ const photo='data:image/jpeg;base64,TEST_ONLY';
+ const answer='估算约 380 千卡，份量待核对';
+ const action={skill:'health',kind:'food',title:'测试餐',estimated:true,kcal:380};
+ const output=JSON.stringify({answer,actions:[action]});
+ const before=t.data.health.length;
+ let trace='[]',sent=0,enabled=false,events='虚构事件';
+ Object.assign(w.Rixu,{
+  traceEnabled:()=>true,readTrace:()=>trace,writeTrace:value=>{trace=value},
+  pickPhoto:key=>t.agentReply(key,'image',photo),
+  askAI:(...args)=>{query=args;sent++},
+  reminderTraceEnabled:()=>enabled,enableReminderTrace:v=>{enabled=v},
+  readReminderTrace:()=>events,clearReminderTrace:()=>{events=''}
+ });
+ t.handlers.photoMeal();await submit();
+ assert.equal(query[4],photo);
+ assert.match(trace,/等待响应/);
+ const stale=query[0];
+ t.agentReply(stale,'delta',output.slice(0,19));
+ assert.match(trace,/接收中/);assert.equal(JSON.parse(trace).length,1);
+ const partial=$('.aiText').textContent;
+ t.agentReply(stale,'error','连接中断｜请重试');
+ assert.equal($('.aiText').textContent,partial);
+ assert.ok($('.aiFailure'));assert.ok($('#photoBox img'));
+ await click('aiConfig');assert.ok($('#chatSheet input[name=secret]'));
+ $('#chatSheet [data-exit]').click();assert.equal($('.aiText').textContent,partial);
+ assert.equal(sent,1);assert.equal(t.data.health.length,before);
+ await click('retryAI');assert.equal(sent,2);
+ t.agentReply(stale,'answer',output);assert.ok(!$('.proposal'));
+ for(const char of output)t.agentReply(query[0],'delta',char);
+ assert.equal($('.aiText').textContent,answer);
+ t.agentReply(query[0],'answer',output);
+ assert.match(trace,/等待确认/);assert.equal(JSON.parse(trace).length,2);
+ assert.equal($('.aiText').textContent,answer);
+ assert.match($('.proposal').textContent,/380/);assert.equal(t.data.health.length,before);
+ await click('editDraft','0');
+ $('#chatSheet [name=kcal]').value='390';$('#chatSheet form').requestSubmit();
+ assert.equal($('.aiText').textContent,answer);
+ await click('applyAgent');assert.equal(t.data.health.length,before+1);
+ assert.equal(t.data.health.at(-1).kcal,390);assert.ok(!$('#photoBox img'));
+ assert.match(trace,/流式中断/);assert.match(trace,/首段/);
+ assert.doesNotMatch(trace,/测试餐|380|TEST_ONLY|千卡|请重试/);
+ t.agentReply(query[0],'answer',output);assert.equal(t.data.health.length,before+1);
+ await click('close');
+ // 格式损坏和用户停止都不得悄悄重发图片，也不能回显原始工具参数。
+ t.handlers.photoMeal();await submit();
+ const requests=sent;
+ t.agentReply(query[0],'delta',output.slice(0,19));
+ t.agentReply(query[0],'answer','{"answer":"中断","actions":[{"secret":"PRIVATE_ONLY"');
+ assert.equal(sent,requests);assert.equal($('.aiText').textContent,partial);
+ assert.ok($('[data-act=retryAI]'));assert.doesNotMatch($('#agentStatus').textContent,/PRIVATE_ONLY/);
+ await click('retryAI');const stopped=query[0];
+ t.agentReply(stopped,'delta',output.slice(0,19));await click('stopReply');
+ t.agentReply(stopped,'answer',output);
+ assert.equal($('.aiText').textContent,partial);assert.ok(!$('.proposal'));
+ assert.doesNotMatch(trace,/PRIVATE_ONLY|TEST_ONLY|测试餐/);
+ assert.equal(t.data.health.length,before+1);await click('close');
+ // 切换模式保留草稿，生成计划和校验时正文保持可读。
+ t.handlers.assistant();form().ask.value='记录测试餐';
+ await click('attach');await click('aiMode','chat');
+ assert.equal(form().ask.value,'记录测试餐');assert.ok($('#photoBox img'));
+ await submit();const key=query[0];
+ t.agentReply(key,'delta',answer);t.agentReply(key,'planning','');
+ assert.equal($('.aiText').textContent,answer);
+ assert.ok($('[data-act=newChat]').disabled);
+ await click('chatList');assert.ok($('#chatSheet [data-new]').disabled);$('#chatSheet [data-exit]').click();
+ const {skill,...args}=action;
+ t.agentReply(key,'answer',JSON.stringify({answer,calls:[{name:skill,arguments:JSON.stringify(args)}]}));
+ assert.equal($('#agentStatus .aiText').textContent,answer);
+ await new Promise(resolve=>setTimeout(resolve,120));
+ assert.ok($('.proposal'));await click('cancelWrite');
+ assert.match($('#dialogue').textContent,/份量待核对/);
+ form().ask.value='继续';await submit();
+ assert.doesNotMatch(JSON.stringify(JSON.parse(query[3]).history),/份量待核对|TEST_ONLY/);
+ await click('stopReply');
+ assert.equal(t.data.health.length,before+1);await click('close');
+ t.handlers.settings();assert.ok($('.profileHero'));
+ await click('editName');form().namedItem('name').value='<测试昵称>';await submit();
+ assert.equal($('.profileHero strong').textContent,'<测试昵称>');
+ await click('manageData');assert.ok($('#restore'));await click('close');
+ await click('preferences');await click('alarmDiagnostics');
+ $('#chatSheet input').click();assert.equal(enabled,true);
+ $('#chatSheet [data-clear]').click();assert.equal(events,'');
+ $('#chatSheet [data-exit]').click();await click('close');assert.ok($('.profileHero'));
+ await click('close');assert.ok(!$('#modal').open);
+ console.log('照片中断、重试、编辑确认、跨模式草稿、诊断脱敏和用户中心导航通过')
+}
 // 在真实表单上验证分层统计、独立子任务编辑及分类配色的保存链路。
 async function checkV18(){
  await page('board');

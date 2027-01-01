@@ -8,6 +8,18 @@ import org.json.*;
 final class Plan {
     static final ZoneOffset ZONE=ZoneOffset.ofHours(8);
     static final long HOUR=3600000L;
+    // 北京时间跨日后、首个铃声前复核。零点附近没有安全窗口时保留原定时。
+    static long nextCheck(SortedSet<Long> rings,long now){
+        LocalDate today=Instant.ofEpochMilli(now).atOffset(ZONE).toLocalDate();
+        for(long due:rings){
+            LocalDate day=Instant.ofEpochMilli(due).atOffset(ZONE).toLocalDate();
+            if(!day.isAfter(today))continue;
+            long midnight=day.atStartOfDay().toInstant(ZONE).toEpochMilli();
+            long check=Math.max(midnight,due-HOUR/2);
+            if(due-check>=10*60000L)return check;
+        }
+        return 0;
+    }
     static final class Entry {
         final long at;
         String channel="message";

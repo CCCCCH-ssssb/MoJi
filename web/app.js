@@ -101,11 +101,16 @@ function dismiss(){
  if(typeof exitTrend==='function'&&exitTrend())return;
  if(modal.dataset.dirty==='1'&&!confirm('放弃尚未保存的笔记更改？'))return;
  if(unlockedTitles&&!modal.classList.contains('privateRows'))return privateRows();
+ if(modal.dataset.parentPage)return handlers[modal.dataset.parentPage]();
  modal.close();if(privateOpen)conceal()
 }
 modal?.addEventListener?.('cancel',e=>{e.preventDefault();dismiss()});
 modal?.addEventListener?.('close',()=>{if(!modal.open){app.inert=false;document.activeElement?.blur?.()}});
 function popup(title,body,submit,save='保存',extra='',screen=''){
+ // 只为用户中心的子页面保留一级返回入口，其他业务弹窗沿用原行为。
+ const parent=modal.open&&['profilePage','preferencesPage','dataPage'].find(k=>modal.classList.contains(k));
+ const routes={profilePage:'settings',preferencesPage:'preferences',dataPage:'manageData'};
+ modal.dataset.parentPage=screen.includes('profilePage')?'':/preferencesPage|dataPage/.test(screen)?'settings':routes[parent]||'';
  if(screen&&!screen.includes('denseDetail')&&typeof trend!=='undefined')trend=null;
  if(typeof discardAI==='function')discardAI();
  if(modal.open)modal.close();modal.dataset.dirty='';modal.className=screen;app.inert=!!screen;

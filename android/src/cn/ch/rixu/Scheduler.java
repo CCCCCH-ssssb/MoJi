@@ -10,6 +10,7 @@ public final class Scheduler extends BroadcastReceiver {
     static final String CHANNEL="rixu.planner.v1";
     static final String RING="rixu.alarm.v2";
     static final String ALARM="cn.ch.rixu.FIRE";
+    static final String FOREGROUND="cn.ch.rixu.FOREGROUND";
     static final int FLAGS=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
 
     static void channel(Context c){
@@ -61,19 +62,25 @@ public final class Scheduler extends BroadcastReceiver {
     // Reuse the same system alarm slots for snoozes, including after a reboot.
     static synchronized void respond(Context c,Intent i,boolean defer){
         String key=i.getStringExtra("key");
-        if(!current(c,i))return;
+        if(!current(c,i)){ReminderTrace.record(c,"忽略过期操作");return;}
         RingRound round=RingRound.read(rounds(c).getString(key,null));
         RingRound next=round.respond(defer,i.getIntExtra("limit",2),System.currentTimeMillis());
         rounds(c).edit().putString(key,next==null?null:next.encode()).commit();
         AlarmSound.dismiss(c,key);
+        ReminderTrace.record(c,next==null?"本次已关闭":"顺延第 "+next.number+" 次 · "+ReminderTrace.time(next.next));
         if(next!=null)sync(c);
     }
-    private static void reconcile(Context c,List<Plan.Entry> entries,long now,Set<Long> times,boolean enabled){
+    private static void reconcile(Context c,List<Plan.Entry> entries,long now,Set<Long> times,boolean enabled,
+                                  SharedPreferences.Editor status,String action){
         Map<String,Plan.Entry> active=new HashMap<>();
         for(Plan.Entry e:entries)if("ring".equals(e.channel))active.put(e.key,e);
         for(Map.Entry<String,?> item:rounds(c).getAll().entrySet()){
             String key=item.getKey();
-            RingRound round=RingRound.read((String)item.getValue());
+            RingRound round=RingRound.read(item.getValue() instanceof String?(String)item.getValue():null);
+            if(round==null){
+                ReminderTrace.record(c,"忽略无效轮次");
+                continue;
+            }
             Plan.Entry e=active.get(key);
             boolean test="ring".equals(key);
             if(!enabled || (!test && (e==null || round.next>0 && round.number>e.maxRepeats))){
@@ -82,6 +89,8 @@ public final class Scheduler extends BroadcastReceiver {
             }else if(round.next>now){
                 times.add(round.next);
             }else if(round.next>0){
+                ReminderTrace.record(c,"顺延到期 · 延迟 "+(now-round.next)/1000+" 秒");
+                triggered(status,round.next,now,action);
                 if(test)alert(c,key,"磨磨唧记 · 铃声测试","使用系统闹钟音量","",2,round.number);
                 else alert(c,key,e.title,e.body,e.target,e.maxRepeats,round.number);
             }
@@ -109,7 +118,7 @@ public final class Scheduler extends BroadcastReceiver {
                 }
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);
                 return "精确定时";
-            }catch(SecurityException denied){}
+            }catch(SecurityException denied){ReminderTrace.record(c,"精确定时受限，使用普通定时");}
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,pi);
         return "普通定时";
@@ -122,7 +131,14 @@ public final class Scheduler extends BroadcastReceiver {
     static synchronized void sync(Context c){sync(c,null);}
     static synchronized void sync(Context c,String action) {
         SharedPreferences state=state(c);
+        boolean check=ReminderCheck.ACTION.equals(action);
+        String source=check?"跨日复核":BELL.equals(action)?"响铃广播":BACKUP.equals(action)?"备用广播":
+            ALARM.equals(action)?"普通广播":Intent.ACTION_BOOT_COMPLETED.equals(action)?"开机":
+            FOREGROUND.equals(action)?"前台刷新":action==null?"本机刷新":"系统变更";
         try {
+            // 刷新会覆盖上轮登记结果，先留下旧时间，便于定位隔夜后才补响的情况。
+            long previous=state.getLong("next",0);
+            ReminderTrace.record(c,source+(previous==0?" · 开始":" · 上次计划 "+ReminderTrace.time(previous)));
             channel(c);
             PendingIntent pi=PendingIntent.getBroadcast(c,7,new Intent(c,Scheduler.class).setAction(ALARM),FLAGS);
             TreeSet<Long> times=new TreeSet<>();
@@ -130,6 +146,7 @@ public final class Scheduler extends BroadcastReceiver {
             if(raw.isEmpty())raw="{\"tasks\":[]}";
             long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
             boolean notifications=enabled(c),rings=ringEnabled(c);
+            if(!rings)ReminderTrace.record(c,"响铃通知未开启");
             SharedPreferences seen=c.getSharedPreferences("recent-alerts",Context.MODE_PRIVATE);
             SharedPreferences.Editor edit=seen.edit(),status=state.edit().remove("error");
             for(Map.Entry<String,?> h:seen.getAll().entrySet()){
@@ -145,7 +162,7 @@ public final class Scheduler extends BroadcastReceiver {
                 }
             }
             List<Plan.Entry> entries=Plan.read(new JSONObject(raw),now);
-            reconcile(c,entries,now,times,rings);
+            reconcile(c,entries,now,times,rings,status,action);
             for(Plan.Entry e:entries) {
                 boolean ring="ring".equals(e.channel),mail="email".equals(e.channel);
                 if(seen.contains(e.key)||(!mail&&!(ring?rings:notifications)))continue;
@@ -157,6 +174,7 @@ public final class Scheduler extends BroadcastReceiver {
                         if(!MailJob.queue(c,e.key))show(c,e.key,"邮件未排入队列",e.title,e.target);
                     }else{
                         if(ring){
+                            ReminderTrace.record(c,"铃声到期 · 延迟 "+(now-e.at)/1000+" 秒");
                             alert(c,e.key,e.title,e.body,e.target,e.maxRepeats,0);
                             triggered(status,e.at,now,action);
                         }else show(c,e.key,e.title,e.body,e.target);
@@ -168,9 +186,11 @@ public final class Scheduler extends BroadcastReceiver {
             edit.commit();
             status.commit();
             registerRings(c,times);
+            ReminderCheck.update(c,times,now,check,Intent.ACTION_TIME_CHANGED.equals(action));
             schedule(c,next,pi,false);
         }catch(Exception e){
             state.edit().putBoolean("error",true).apply();
+            ReminderTrace.record(c,"调度失败 · "+e.getClass().getSimpleName());
             android.util.Log.w("Rixu","Reminder refresh: "+e.getClass().getSimpleName());
         }
     }
@@ -198,6 +218,8 @@ public final class Scheduler extends BroadcastReceiver {
                 mode=mode.isEmpty()?"备用定时":mode+" + 备用";
             }else c.getSystemService(AlarmManager.class).cancel(backup);
         }catch(RuntimeException denied){error=true;}
+        ReminderTrace.record(c,(error?"响铃登记异常":"响铃登记")+" · 计划 "+Math.min(times.size(),SLOTS)+" 个"+
+            (first==0?"":" · "+mode+" · "+ReminderTrace.time(first)));
         state(c).edit().putBoolean("error",error).putLong("next",first).putString("mode",mode).apply();
     }
     static void triggered(SharedPreferences.Editor status,long due,long now,String action){

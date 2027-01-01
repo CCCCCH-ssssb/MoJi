@@ -84,12 +84,14 @@ function observePacket(s,packet){
  s.steps.push('返回：'+(tools.join('、')||'文本')+(groups?' · '+groups+' 组':''))
 }
 function audit(s,phase){
- const lines=[s.chat?'Agent':'快速',...s.steps,phase,Math.max(0,Date.now()-s.started)+' ms'];
+ const lines=[s.chat?'Agent':'快速',...s.steps,'正文分段 '+s.fragments,phase,Math.max(0,Date.now()-s.started)+' ms'];
  if(s.loaded.size)lines.splice(1,0,'能力：'+[...s.loaded].join('、'));
  if(s.duplicates)lines.push('合并重复组 '+s.duplicates);
  try{
   if(traceEnabled()){
-   const log=[{chat:s.chat?.id||'',time:dateTime(),lines},...readLog()].slice(0,20);
+   // 开始、首段、预览、结束覆盖同一条，异常退出也能看见最后到达的阶段。
+   const entry={id:s.traceId,chat:s.chat?.id||'',time:dateTime(),lines};
+   const log=[entry,...readLog().filter(e=>e.id!==s.traceId)].slice(0,20);
    while(new Blob([JSON.stringify(log)]).size>1024*1024)log.pop();
    writeLog(log)
   }

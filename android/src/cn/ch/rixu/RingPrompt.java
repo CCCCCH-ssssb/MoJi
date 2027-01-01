@@ -63,7 +63,10 @@ public final class RingPrompt extends Activity {
         box.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         box.setOnKeyListener((d,k,event)->{
             if(!AlarmSound.volume(event))return false;
-            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)Scheduler.respond(main,alarm,true);
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0){
+                ReminderTrace.record(main,"弹窗音量键");
+                Scheduler.respond(main,alarm,true);
+            }
             return true;
         });
         box.show();

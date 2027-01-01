@@ -7,6 +7,7 @@ function dataRevision(){
  return revisions.get(data)
 }
 function discardAI(){
+ if(agentSession?.turn)audit(agentSession,agentSession.busy?'离开页面 · 请求取消':'离开页面 · 未确认');
  agentSession?.sizer?.disconnect();
  chipObserver?.disconnect();
  if(agentSession?.busy&&native)Rixu.stopAI?.(agentSession.id);
@@ -18,17 +19,35 @@ function getConfig(){
 }
 function configure(){
  const cfg=getConfig();
- popup('AI 设置',select('服务商','provider',[['DeepSeek','DeepSeek'],['OpenAI','OpenAI']],cfg.active)+
+ const fields=select('服务商','provider',[['DeepSeek','DeepSeek'],['OpenAI','OpenAI']],cfg.active)+
  field('模型','model',cfg[cfg.active].model,'text','required maxlength="100" autocapitalize="off" spellcheck="false"')+
  field('API Key','secret','','password','maxlength="1024" autocomplete="new-password" spellcheck="false"')+
  '<p id="secretHint" class="hint"></p><p class="hint">发送时会附带所选照片，Agent 会带上本会话近期对话。读取本机记录需逐次允许。用量计入你自己的 API 账户。图片识别需要视觉模型。密钥只保存在本机，不随备份导出。</p>'+
- '<label class="switch" id="forgetBox">移除此服务的密钥<input type="checkbox" name="forget"></label>',f=>{
+ '<label class="switch" id="forgetBox">移除此服务的密钥<input type="checkbox" name="forget"></label>';
+ const save=f=>{
   if(!native)throw Error('请在安卓安装版配置');
   if(!cfg[f.provider].ready&&!f.secret.trim())throw Error('请输入 API Key');
   if(!Rixu.setAI(f.provider,f.model.trim(),f.secret.trim(),!!f.forget))throw Error('无法保存，请检查模型名称、密钥和本机密钥库');
-  $('#editor').elements.secret.value='';modal.close();toast(f.forget?'密钥已移除':'已切换至 '+f.provider)
- });
- const f=$('#editor').elements;
+  form.elements.secret.value='';
+  if(sheet){
+   sheet.close();
+   const s=agentSession,draft=$('#askText').value;
+   const same=getConfig().active===s.provider;
+   // 更换服务商时隔离原会话和附件。取消设置则完全保留当前页面。
+   if(s.chat)showChat(same?s.chat:null,draft);
+   else showAgent(draft,s.mode,s.end,undefined,false);
+   if(same&&s.photo)displayPhoto(agentSession,s.photo)
+  }else modal.close();
+  toast(f.forget?'密钥已移除':'已切换至 '+f.provider)
+ };
+ const sheet=agentSession?chatSheet('AI 设置','<form>'+fields+'<button class="primary" type="submit">保存</button></form>'):null;
+ if(!sheet)popup('AI 设置',fields,save);
+ const form=sheet?sheet.querySelector('form'):$('#editor');
+ if(sheet)form.onsubmit=e=>{
+  e.preventDefault();
+  try{save(Object.fromEntries(new FormData(form)))}catch(error){sheet.querySelector('output').textContent=error.message}
+ };
+ const f=form.elements;
  f.provider.onchange=()=>{
   const v=cfg[f.provider.value];f.model.value=v.model;f.secret.value='';f.forget.checked=false;
   $('#forgetBox').hidden=!v.ready;$('#secretHint').textContent=v.ready?'已加密保存。留空沿用当前密钥。':'请使用对应服务商的 API 密钥。'
@@ -157,7 +176,7 @@ function aiTabs(chat){
  head.querySelector('h2').textContent='AI 助手';
  head.querySelector('.headEnd').innerHTML=`<div class="seg">${btn('aiMode','快速','',chat?'':'chosen','quick')}${btn('aiMode','Agent','',chat?'chosen':'','chat')}</div>`
 }
-function showAgent(initial='',mode='',detailEnd='',days=healthRange){
+function showAgent(initial='',mode='',detailEnd='',days=healthRange,openPhoto=true){
  const cfg=getConfig(),provider=cfg.active,ready=cfg[provider].ready;
  const healthMode=['meal','sport','insight'].includes(mode);
  const end=healthMode?detailEnd||healthDay||today():today(),from=offset(end,1-(mode==='insight'?days:7));
@@ -182,7 +201,7 @@ function showAgent(initial='',mode='',detailEnd='',days=healthRange){
   }catch(e){$('#amountSent').textContent='请调整范围';$('#ctxPreview').textContent=e.message}
  };
  form.onchange=form.elements.matchTitle.oninput=update;update();drawPrompts();fitComposer();
- if(ready&&mode==='meal')handlers.attach()
+ if(ready&&mode==='meal'&&openPhoto)handlers.attach()
 }
 function recordCount(p){
  return ['tasks','expenses','goals','health','sleep','pages','habits','books'].reduce((n,k)=>n+(p[k]?.length||0),0)+Object.keys(p.notes||{}).length+(p.categories?.task.length||0)+(p.categories?.expense.length||0)+Number(!!p.reviewAlerts)
@@ -234,6 +253,14 @@ function streamText(s,delta){
  s.displayed=answer;
  if(follow)feed.scrollTop=feed.scrollHeight
 }
+// 正文、进度和确认卡分区更新。切换阶段时不删除已经可读的内容。
+function showProgress(text){
+ const status=$('#agentStatus');
+ if(!status.querySelector('.aiText'))return status.textContent=text;
+ let hint=status.querySelector('.aiProgress');
+ if(!hint){hint=document.createElement('small');hint.className='aiProgress';status.append(hint)}
+ hint.textContent=text
+}
 function stopReply(){
  const s=agentSession;
  if(!s?.busy)return;
@@ -250,7 +277,7 @@ function setSending(s,busy){
  s.busy=busy;
  const lock=busy||!!s.pending||!!s.stage;
  $('#editor button[type=submit]').disabled=lock;
- for(const el of modal.querySelectorAll('[data-act=attach],[data-act=removePhoto],[data-act=aiConfig],[data-act=chatRecords],[data-act=detachRecords],[data-act=editChat],#contextPanel input'))el.disabled=lock;
+ for(const el of modal.querySelectorAll('[data-act=attach],[data-act=removePhoto],[data-act=aiConfig],[data-act=chatRecords],[data-act=detachRecords],[data-act=editChat],[data-act=newChat],[data-act=aiMode],[data-act=example],#contextPanel input'))el.disabled=lock;
  $('#askText').readOnly=lock
 }
 function askAgent(fd){
@@ -262,10 +289,12 @@ function askAgent(fd){
  const req=s.chat?s.attachment:fd.has('ctx')?{categories:fd.getAll('ctx'),from:fd.get('from'),to:fd.get('to'),taskName:fd.getAll('ctx').includes('tasks')?fd.get('matchTitle').trim():''}:null;
  const ctx=req?prepareRead(req):null;
  s.failed=null;s.repairs=0;s.expanded=false;s.loaded=new Set();s.correction=null;
+ s.answer='';s.displayed='';s.fragments=0;s.traceId=id();
  s.snapshot=dataRevision();
  s.turn={question:text||'请识别餐食并估算热量，生成一条饮食记录',photo:!!s.photo};
  s.requested=false;
  Object.assign(s,{started:Date.now(),steps:[],intent:planIntent(s),minimum:{},best:null,duplicates:0});
+ if(s.photo)s.steps.push('附图请求');
  if(req)return readCard(s,req,ctx);
  sendRequest(s)
 }
@@ -290,11 +319,16 @@ function sendRequest(s,context={allowed:new Set(),payload:{}}){
  $('#askText').blur();
  if(s.chat)$('#photoBox').replaceChildren();
  s.id=id();s.stream='';s.displayed='';$('#changes').replaceChildren();setSending(s,true);
- $('#agentStatus').textContent=s.correction?'正在修正计划 · '+s.repairs+'/2':s.expanded?'已加载相关能力，正在生成计划':'正在分析';scrollResult(s);
+ if(!s.correction&&!s.expanded)$('#agentStatus').replaceChildren();
+ showProgress(s.correction?'正在修正计划 · '+s.repairs+'/2':s.expanded?'已加载相关能力，正在生成计划':image?'正在识别照片…':'正在分析…');
+ audit(s,'等待响应');
+ scrollResult(s);
  try{Rixu.askAI(s.id,s.provider,s.chat?agentPrompt():instructions(),JSON.stringify(msg),image)}
  catch(e){agentReply(s.id,'error','发送失败，请重试')}
 }
 function failRequest(s,message,upstream=false){
+ // 只展示经过解析的正文，绝不回显 JSON、工具参数或原始响应。
+ const partial=s.displayed||s.answer;
  const lines=s.turn&&s.started?audit(s,s.steps.at(-1)?.startsWith('校验')?'未写入':'请求中止'):[];
  if(s.chat&&s.turn)s.failed={question:s.turn.question};
  if(upstream&&s.chat&&s.retryAttachment)setAttachment(s.retryAttachment);
@@ -303,15 +337,16 @@ function failRequest(s,message,upstream=false){
  s.correction=null;s.pending=null;s.turn=null;s.stage=null;s.allowed=null;s.snapshot=null;
  $('#changes').replaceChildren();
  const status=$('#agentStatus');
- status.textContent=message;
+ status.innerHTML=partial?answerHTML(partial)+'<small class="aiProgress">以上为未完成的回复，未写入记录</small>':'';
  if(upstream){
   const [title,detail]=message.includes('｜')?message.split('｜'):['暂时无法完成',message];
-  status.innerHTML=`<div class="aiFailure"><strong>${esc(title)}</strong><p>${esc(detail)}</p><div>
-   ${btn('aiConfig','AI 设置','settings','textbtn')}${btn('retryAI','重试','repeat','textbtn')}</div></div>`
- }
+  status.insertAdjacentHTML('beforeend',`<div class="aiFailure"><strong>${esc(title)}</strong><p>${esc(detail)}</p><div>
+   ${btn('aiConfig','AI 设置','settings','textbtn')}${btn('retryAI',s.photo?'重新发送照片':'重试','repeat','textbtn')}</div></div>`)
+ }else status.insertAdjacentHTML('beforeend','<p>'+esc(message)+'</p>');
  if(lines.length)status.insertAdjacentHTML('beforeend',stepHTML(lines));
  if(s.chat)renderConversation();
- setSending(s,false);scrollResult(s)
+ setSending(s,false);scrollResult(s);
+ status.querySelector('.aiFailure')?.scrollIntoView({block:'nearest'})
 }
 function finishAnswer(s,answer,outcome=''){
  const turn=s.turn;
@@ -320,7 +355,7 @@ function finishAnswer(s,answer,outcome=''){
   $('#agentStatus').textContent='';
   s.photo='';rememberTurn(s,answer,outcome)
  }else{
-  displayAnswer(answer);s.turn=null;
+  displayAnswer(s.answer||answer);s.turn=null;
   if(turn.receipt){
    $('#askText').value='';s.photo='';$('#photoBox').replaceChildren();
    for(const el of modal.querySelectorAll('[name=ctx]'))el.checked=false;
@@ -347,21 +382,29 @@ function agentReply(key,kind,value){
   if(kind==='error'&&!s.pending&&!s.stage)toast(value);
   return
  }
- if(kind==='planning'){$('#agentStatus').textContent='正在生成计划';return}
+ if(kind==='planning'){s.steps.push('生成操作');showProgress('正在生成计划…');return}
+ if(kind==='delta'&&value&&++s.fragments===1){
+  s.steps.push('首段 '+Math.max(0,Date.now()-s.started)+' ms');
+  audit(s,'接收中')
+ }
  if(kind==='delta'&&s.chat){
   const feed=$('#chatFeed'),follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<80;
-  s.stream+=value;displayAnswer(s.stream);
+  s.stream+=value;s.displayed=s.stream;displayAnswer(s.stream);
   if(follow)feed.scrollTop=feed.scrollHeight;
   return
  }
  if(kind==='delta')return streamText(s,value);
- if(kind==='error'){s.steps.push('上游或网络异常');return failRequest(s,value,true)}
+ if(kind==='error'){s.steps.push(s.fragments?'流式中断':'未收到正文');return failRequest(s,value,true)}
  let nativePlan=false,packet;
  try{
   packet=JSON.parse(value);
   let result=packet;
   s.duplicates=0;s.refOffset=0;
-  if(kind!=='validate')observePacket(s,packet);
+  if(kind!=='validate'){
+   s.steps.push('响应结束');
+   observePacket(s,packet);
+   s.answer=typeof packet.answer==='string'&&packet.answer.trim()||s.displayed
+  }
   if(s.chat&&Array.isArray(result.calls)){
    nativePlan=true;
    result=parseCalls(s,packet);
@@ -372,7 +415,7 @@ function agentReply(key,kind,value){
     return sendRequest(s)
    }
    if(result.actions.length&&kind!=='validate'){
-    $('#agentStatus').textContent='正在校验 '+result.actions.length+' 项变更';
+    showProgress('正在校验 '+result.actions.length+' 项变更');
     return setTimeout(()=>agentReply(key,'validate',value),80)
    }
   }
@@ -387,11 +430,12 @@ function agentReply(key,kind,value){
   }
   if(!result.actions.length){
    requireActions(s,answer);
-   return finishAnswer(s,answer||'没有可用结果，请补充信息。')
+   return finishAnswer(s,answer||s.displayed||'没有可用结果，请补充信息。')
   }
   if(s.summaryOnly)throw Error('汇总模式只支持分析，请缩短日期范围后再操作');
   checkCoverage(s,result.actions);
   previewDraft(s,result.actions);
+  audit(s,'等待确认');
   setSending(s,false);scrollResult(s)
  }catch(e){
   const reason=e instanceof SyntaxError?'工具参数必须为完整的 JSON 对象':e.message;
@@ -399,7 +443,7 @@ function agentReply(key,kind,value){
   s.steps.push('校验：'+(category||'参数或结构异常'));
   if((nativePlan||!s.chat&&s.intent.write)&&!s.turn.scope&&!s.photo&&s.repairs<2&&s.snapshot===dataRevision())
    return repairPlan(s,packet,reason);
-  if(nativePlan||s.intent.write)return failRequest(s,'计划未通过校验｜'+
+  if(nativePlan||s.intent.write||s.photo)return failRequest(s,'计划未通过校验｜'+
    (reason.startsWith('没有收到操作')?'助手只回复了文字，没有生成操作卡':reason)+'。本次没有写入。',true);
   if(e instanceof SyntaxError)return failRequest(s,'回复格式异常｜没有收到完整的回答，本次没有写入。请重试。',true);
   failRequest(s,e.message)
@@ -462,7 +506,8 @@ function installAI(){
     finishAnswer(s,planSummary(stage.actions),'已确认写入 '+stage.preview.length+' 项')
    },true,()=>{
     s.steps.push('本机保存失败');
-    $('#agentStatus').innerHTML='保存失败，未写入。请核对后重试。'+stepHTML(audit(s,'写入失败'))
+    showProgress('保存失败，未写入。请核对后重试。');
+    audit(s,'写入失败')
    })
   }
  })

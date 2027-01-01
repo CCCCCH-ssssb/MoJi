@@ -66,7 +66,8 @@ public final class RingActivity extends Activity {
         label("磨磨唧记   ·   响铃提醒",15,false);
         label(locked?"时间到了":alarm.getStringExtra("title"),28,true);
         if(!locked)label(alarm.getStringExtra("body"),16,false);
-        label(remaining>0?"按音量键延后 5 分钟 · 还可延后 "+remaining+" 次":"按音量键即可停铃",14,false);
+        String trigger=AlarmSound.autoDefer(alarm,true)?"超时或按音量键":"按音量键";
+        label(remaining>0?trigger+"延后 5 分钟 · 剩余 "+remaining+" 次":"按音量键即可停铃",14,false);
         action("关闭 · 本次不再提醒",false);
         if(remaining>0)action("延后 5 分钟",true);
         setContentView(page);
@@ -105,7 +106,10 @@ public final class RingActivity extends Activity {
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(!AlarmSound.volume(e))return super.dispatchKeyEvent(e);
-        if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)respond(true);
+        if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){
+            ReminderTrace.record(this,"响铃页音量键");
+            respond(true);
+        }
         return true;
     }
     @Override public void onBackPressed(){respond(false);}

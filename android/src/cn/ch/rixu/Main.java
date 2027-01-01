@@ -115,7 +115,7 @@ public final class Main extends Activity {
         web.loadUrl(ROOT+"index.html");
     }
     void refresh(){
-        worker.execute(()->{Scheduler.sync(getApplicationContext());if(ready)js("window.updatePermission && updatePermission()");});
+        worker.execute(()->{Scheduler.sync(getApplicationContext(),Scheduler.FOREGROUND);if(ready)js("window.updatePermission && updatePermission()");});
     }
     @Override protected void onStop(){
         super.onStop();notes.background();
@@ -285,6 +285,11 @@ public final class Main extends Activity {
             return o.toString();
         }
         @JavascriptInterface public void trial(boolean enable){Scheduler.trial(getApplicationContext(),enable);}
+        // 只提供本机诊断的读取、开关和清除，前端不能向日志写任意文本。
+        @JavascriptInterface public boolean reminderTraceEnabled(){return ReminderTrace.enabled(Main.this);}
+        @JavascriptInterface public void enableReminderTrace(boolean enabled){ReminderTrace.enable(Main.this,enabled);}
+        @JavascriptInterface public String readReminderTrace(){return ReminderTrace.report(Main.this);}
+        @JavascriptInterface public void clearReminderTrace(){ReminderTrace.clear(Main.this);}
         @JavascriptInterface public void fullScreenSettings(){
             if(Build.VERSION.SDK_INT>=34)runOnUiThread(()->launch(new Intent(
                 Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())),15));

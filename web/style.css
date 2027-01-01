@@ -446,6 +446,24 @@ dialog{border:0;border-radius:19px;max-width:min(92vw,490px);width:100%;max-heig
 
 
 /* Android, day notes and local settings */
+.fullPage.profilePage,.fullPage.preferencesPage{background:var(--bg)}
+.profilePage .dialoghead,.preferencesPage .dialoghead{background:var(--bg);border:0}
+.profileHero{border-radius:20px;background:#e1efe7;overflow:hidden}
+.profileHero>button{background:url("landscape.svg") center / cover;display:flex;width:100%;padding:22px 18px;gap:11px;justify-content:flex-start;color:#123f33}
+.profileHero strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.25rem}
+.profileAvatar{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:50%;background:#fff;color:var(--pine)}
+.profileStats{display:grid;grid-template-columns:repeat(4,1fr);padding:14px 0;background:white}
+.profileStats span{text-align:center;font-size:.8rem;color:var(--sub)}
+.profileStats span+span{border-left:1px solid var(--line)}
+.profileStats b{display:block;font-size:1.1rem;line-height:1.5;font-variant-numeric:tabular-nums;color:var(--ink)}
+.profileGroup h3{font-size:.82rem;color:var(--sub);font-weight:500;margin:5px 6px 8px}
+.profileGroup>div{background:#fff;border-radius:17px;padding:0 15px}
+.profileRow{display:flex;width:100%;min-height:51px;font-size:.95rem;gap:10px;text-align:left}
+.profileRow+.profileRow{border-top:1px solid var(--line)}
+.profileRow>svg:first-child{color:var(--pine)}
+.profileRow>svg:last-child{color:#83968f}
+.profileRow small{margin-left:auto;color:var(--sub);font-size:.78rem}
+.profileVersion{text-align:center;color:var(--sub);margin:6px 0 10px}
 .notebody{background:none;line-height:1.8;min-height:48px;white-space:pre-wrap;overflow-wrap:anywhere;display:block;padding:6px 0;text-align:left}
 .taskmeta{min-width:0;white-space:nowrap;overflow:hidden;gap:4px}
 .taskmeta time{flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums}

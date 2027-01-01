@@ -39,8 +39,8 @@ function previewDraft(s,actions){
  stage.preview.forEach((x,i)=>x.period=periods[i]);
  s.stage={...stage,actions};
  s.steps.push('校验通过 · 预览 '+actions.length+' 项');
- $('#agentStatus').textContent='核对后一次写入 · '+actions.length+' 项';
- $('#changes').innerHTML=planRows(stage.preview,true)+stepHTML(s.steps)+
+ displayAnswer(s.answer);
+ $('#changes').innerHTML='<b class="draftHeading">待确认 · '+actions.length+' 项</b>'+planRows(stage.preview,true)+stepHTML(s.steps)+
   '<div class="chatActions">'+btn('cancelWrite','取消','','outline')+
   btn('applyAgent',stage.preview.some(x=>x.remove)?'确认变更（含删除）':'确认写入 '+stage.preview.length+' 项','check','primary')+'</div>'
 }

@@ -57,6 +57,11 @@ function chatList(){
   <button type="button" data-open="${esc(c.id)}"><b>${esc(c.title)}</b><small>${esc(c.updated.replace('T',' '))} · ${c.turns.length} 轮</small></button>
   <button type="button" class="ib" data-remove="${esc(c.id)}" aria-label="删除会话">${ic('trash',18)}</button></div>`).join('')+
  (!list.length?'<p class="emptyChat">还没有历史会话</p>':''));
+ // 允许查看历史或明确删除会话，避免误切换后丢失请求或待确认卡片。
+ if(s.busy||s.pending||s.stage){
+  for(const button of sheet.querySelectorAll('[data-new],[data-open]'))button.disabled=true;
+  sheet.querySelector('output').textContent='请先处理当前请求，再切换会话'
+ }
  sheet.querySelector('[data-new]').onclick=()=>showChat();
  sheet.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>showChat(list.find(c=>c.id===b.dataset.open)));
  sheet.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{
@@ -68,7 +73,7 @@ function chatList(){
    try{
     saveChats(readChats().filter(c=>c.id!==key));
     writeLog(readLog().filter(e=>e.chat!==key));
-    if(s.chat.id===key)showChat();else chatList()
+    if(s.chat.id===key){s.turn=null;showChat()}else chatList()
    }catch(e){confirm.querySelector('output').textContent=e.message}
   }
  })
@@ -98,7 +103,7 @@ function renderConversation(){
  const question=q=>`<div class="userBubble">${esc(q.question)}${q.photo?'<small>已附照片</small>':''}</div>`;
  box.innerHTML=c.turns.map(t=>question(t)+
   (t.scope?`<div class="sharedScope">${ic('check',15)}${esc(t.scope)}</div>`:'')+
-  `<div class="response">${answerHTML(t.answer)}</div>`+
+  `<div class="response">${answerHTML(t.explanation||t.answer)}</div>`+
   receiptHTML(t)+stepHTML(t.steps)).join('')+
   (s.turn?question(s.turn):s.failed?question(s.failed):'');
  if(!box.childElementCount)box.innerHTML=`<div class="chatWelcome"><div>${ic('spark',28)}</div><h2>今天想聊点什么？</h2><p>我可以帮你记账、安排任务、复盘习惯。<br>查记录先征得允许，写入前由你确认。</p></div>`;
@@ -106,6 +111,8 @@ function renderConversation(){
 }
 function rememberTurn(s,answer,outcome=''){
  const turn={...s.turn,answer,outcome};
+ // 操作说明仅供本机回看，后续发送的 history 仍只包含操作摘要和结果。
+ if(outcome&&s.answer)turn.explanation=s.answer.slice(0,8000);
  for(const older of s.chat.turns.slice(0,-19))delete older.steps;
  s.chat.turns.push(turn);s.chat.title||=turn.question.slice(0,30);
  s.turn=null;

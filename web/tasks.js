@@ -210,13 +210,13 @@ function taskForm(t=null,link='',slot=null,parent=t?findTask(data.tasks,t.id)?.p
  }
  const hint=()=>{$('#goalhint').textContent=taskGoalHint(form.goal.value,parent)};
  form.goal.onchange=hint;hint();
- form.channel.onchange=form.remind.onchange=()=>{
+ form.maxRepeats.onchange=form.channel.onchange=form.remind.onchange=()=>{
   form.lead.parentElement.hidden=!form.remind.value;
   form.channel.parentElement.hidden=!form.remind.value||form.state?.value&&form.state.value!=='todo';
   const ringing=!form.channel.parentElement.hidden&&form.channel.value==='ring';
   form.maxRepeats.parentElement.hidden=!ringing;
   $('#mailhint').textContent=ringing
-   ?'响铃页按音量键可延后 5 分钟，用完次数后直接停铃。点「关闭」不再重复。'
+   ?(+form.maxRepeats.value?'超时自动延后 5 分钟，与按键、手动延后共用次数。点「关闭」本次不再提醒。':'只响一次。超时或在响铃页按音量键即停铃。')
    :form.channel.parentElement.hidden?'':channelHint(form.channel.value)
  };form.remind.onchange();
  form.date.onchange=()=>{if(!form.date.value)return;const s=form.date.value,old=form.goal.value;form.goal.innerHTML=taskGoalOptions(s).map(([k,l])=>'<option value="'+k+'" '+(k===old?'selected':'')+'>'+esc(l)+'</option>').join('');hint()};
