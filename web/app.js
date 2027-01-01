@@ -1,6 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s), app=$('#app'), modal=$('#modal');
 const paths={
+ minus:'M5 12h14',
  list:'M9 6h12M9 12h12M9 18h12M2 5l1.5 1.5L6 4M2 11l1.5 1.5L6 10M2 17l1.5 1.5L6 16',
  branch:'M5 4v10q0 2 2 2h6M5 8h10M13 16h8m-4-4v8',
  wallet:'M19 8V5a1 1 0 0 0-1-1H6a3 3 0 0 0 0 6h15v10H6a3 3 0 0 1-3-3V7M21 13h-5v4h5',

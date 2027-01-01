@@ -14,13 +14,26 @@ final class HabitPlan {
         }
         return true;
     }
-    static boolean achieved(JSONObject doc,JSONObject h,LocalDate day)throws Exception{
-        LocalDate from=day;
-        switch(h.getString("cycle")){
-            case "week":from=day.minusDays(day.getDayOfWeek().getValue()-1);break;
-            case "month":from=day.withDayOfMonth(1);break;
-            case "year":from=day.withDayOfYear(1);break;
+    // 提醒和桌面组件都从同一自然周期起点累计。
+    static LocalDate periodStart(JSONObject h,LocalDate day){
+        switch(h.optString("cycle","day")){
+            case "week":return day.minusDays(day.getDayOfWeek().getValue()-1);
+            case "month":return day.withDayOfMonth(1);
+            case "year":return day.withDayOfYear(1);
+            default:return day;
         }
+    }
+    // 当期不可再逆转的两种状态：至少型提前达标，限制型已经超过上限。
+    static boolean countFinished(JSONObject h,double total)throws Exception{
+        double value=Math.round(total*100)/100.0;
+        switch(h.optString("rule","min")){
+            case "max":return value>h.getDouble("target");
+            case "range":return value>h.getDouble("upper");
+            default:return value>=h.getDouble("target");
+        }
+    }
+    static boolean finishedForToday(JSONObject doc,JSONObject h,LocalDate day)throws Exception{
+        LocalDate from=periodStart(h,day);
         String kind=h.getString("source"),latest="";
         boolean sleep=kind.equals("sleep"),manual=Arrays.asList("check","value","count","clock").contains(kind);
         JSONArray rows=doc.getJSONArray(manual?"logs":sleep?"sleep":"health");
@@ -41,9 +54,12 @@ final class HabitPlan {
             if(date.compareTo(latest)>=0)latest=date;
         }
         if(latest.isEmpty())return false;
+        if(kind.equals("count"))return countFinished(h,value);
+        // 昨天的测量值不能替代今天的测量，统计仍以周期内最后一次为准。
+        if(kind.equals("value"))return day.toString().equals(latest);
         // Once-a-day entries cannot be repeated to fill a weekly or monthly quota.
-        if(day.toString().equals(latest)&&(kind.equals("check")||kind.equals("value")||
-                kind.equals("clock")||sleep||kind.equals("count")&&h.getString("rule").equals("max")))return true;
+        if(day.toString().equals(latest)&&(kind.equals("check")||
+                kind.equals("clock")||sleep))return true;
         double target=h.getDouble("target");
         value=Math.round(value*100)/100.0;
         if(kind.equals("clock"))return value<=target||(target<360&&value>=720);
@@ -68,9 +84,11 @@ final class HabitPlan {
             for(LocalDate day=first;day.isBefore(first.plusDays(2));day=day.plusDays(1)){
                 LocalDate due=eve?day.plusDays(1):day;
                 if(!active(h,due.toString()))continue;
-                Plan.Entry entry=new Plan.Entry(day.atTime(remind),"habit:"+h.getString("id"),h.getString("title"),"习惯提醒 · "+due);
+                boolean bounded="count".equals(h.optString("source"))&&!"min".equals(h.optString("rule"));
+                String message=bounded?"核对累计记录":"习惯提醒";
+                Plan.Entry entry=new Plan.Entry(day.atTime(remind),"habit:"+h.getString("id"),h.getString("title"),message+" · "+due);
                 // Always schedule tomorrow's wake-up, re-evaluate at delivery.
-                if(entry.at>=now-2*Plan.HOUR&&(day.isAfter(today)||!achieved(doc,h,due)))out.add(entry);
+                if(entry.at>=now-2*Plan.HOUR&&(day.isAfter(today)||!finishedForToday(doc,h,due)))out.add(entry);
             }
         }
     }

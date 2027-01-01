@@ -94,6 +94,17 @@ main .goalrow{padding-block:12px}
 .denseDetail .editRule.ib{width:32px}.denseDetail .editRule svg{width:17px;height:17px}
 .habitRow .hit{width:32px;height:32px;position:relative}.habitRow .hit:before{content:"";position:absolute;inset:-5px}
 .habitRow .hit svg{width:17px;height:17px}
+.countRow{gap:6px}
+.countRow small em{display:inline-block;font-style:normal;white-space:nowrap}
+.countRow .subtract{background:#eff3f1;color:var(--pine)}
+.countRow .subtract:disabled{opacity:.38}
+.countRow .countAmount{min-width:62px;max-width:30%;padding:9px 0;overflow-wrap:anywhere}
+.countRow .countAmount b{align-items:center}
+.countRow .segments{width:60px;max-width:100%}
+.segments.limit>i>i{background:#83aca3}
+.segments.excess>i>i{background:#cc7640}
+.finishedCounts{border-top:1px solid var(--line)}
+.finishedCounts summary{padding:12px 0 6px;font-size:.83rem;color:var(--sub)}
 .habitPage .habitStat small{font-size:.76rem;line-height:1.45;overflow-wrap:anywhere}
 .adjust{display:flex;gap:4px;padding:4px;border-radius:12px;background:#edf3ef}
 .adjust label{flex:1;display:block;position:relative}

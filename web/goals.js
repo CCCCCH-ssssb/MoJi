@@ -41,11 +41,7 @@ function validGoals(d,unique,pk){
 // 按周期末归属，跨月的一周只结算一次。暂停的整段周期不进入分母。
 function habitContribution(h,g){
  const [start,end]=periodBounds(g.period);
- const from=spanFor(h,start)[0],to=h.end&&h.end<end?h.end:end;
- const periods=historyOf(h,from,to).filter(r=>{
-  const last=spanFor(h,r.date)[1],due=h.end&&h.end<last?h.end:last;
-  return due>=start&&due<=end
- });
+ const periods=periodsDue(h,start,end);
  const hits=periods.filter(r=>r.ok).length;
  return {hits,count:periods.length,ratio:periods.length?hits/periods.length:0}
 }

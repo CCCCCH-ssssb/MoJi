@@ -98,6 +98,23 @@ public class PlanTest {
     hit.put("value",1);
     expect(doc,"2027-01-07T13:00:00");
     expect(doc,"2027-01-08T13:00:00","habit:h");
+    // 累计上限和区间仍需核对当日用量，超过上限后不再提醒。
+    h.put("source","count").put("cycle","day").put("rule","max").put("target",3);
+    for(int cups=0;cups<=4;cups++){
+      hit.put("value",cups);
+      assert HabitPlan.finishedForToday(doc,h,java.time.LocalDate.parse("2027-01-07"))==(cups>3);
+    }
+    hit.put("value",3);
+    expect(doc,"2027-01-07T13:00:00","habit:h");
+    h.put("rule","range").put("target",1).put("upper",3);
+    expect(doc,"2027-01-07T13:00:00","habit:h");
+    hit.put("value",3.01);
+    expect(doc,"2027-01-07T13:00:00");
+    h.put("cycle","week").put("rule","min").put("target",3);
+    expect(doc,"2027-01-08T13:00:00");
+    h.put("source","value");
+    expect(doc,"2027-01-08T13:00:00","habit:h");
+    hit.put("value",1);
     h.put("source","clock").put("rule","max").put("target",90).put("cycle","day");
     expect(doc,"2027-01-07T13:00:00","habit:h");
     RestWindow w=new RestWindow();

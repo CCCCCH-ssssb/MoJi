@@ -37,6 +37,21 @@ public class WidgetTest {
         assert model.apply("add","h1",date)&&model.apply("add","h1",date);
         assert !model.apply("add","h1","2027-01-31");
         assert data.getJSONArray("logs").length()==2;
+        // 今日打卡保留刚好等于上限的计数，下一次跨过上限才收起。
+        JSONObject count=data.getJSONArray("habits").getJSONObject(1);
+        count.put("cycle","week").put("rule","max").put("target",3);
+        model=new WidgetModel(data,now);
+        assert model.countTotal(count)==2&&model.todayHabits().contains(count);
+        assert model.apply("add","h1",date);
+        model=new WidgetModel(data,now);
+        assert model.countTotal(count)==3&&model.todayHabits().contains(count);
+        assert model.apply("add","h1",date);
+        model=new WidgetModel(data,now);
+        assert !model.todayHabits().contains(count)&&model.habits.contains(count);
+        assert !new WidgetModel(data,now.plusDays(1)).todayHabits().contains(count);
+        assert new WidgetModel(data,now.plusWeeks(1)).todayHabits().contains(count);
+        count.put("rule","min").put("target",4);
+        assert !model.todayHabits().contains(count);
         System.out.println("Widget list ordering, task changes, check-in, undo, countdown and month rollover passed");
     }
 }

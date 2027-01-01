@@ -77,7 +77,9 @@ function routine(d,a,old,access){
   d.logs=d.logs.filter(r=>r.habit!==a.id);d.habits=d.habits.filter(h=>h!==old);
   return {detail:old.title+' · 同时删除 '+logs.length+' 条打卡'}
  }
- const h=old||{id:id(),source:'check',start:today(),end:'',cycle:'day',rule:'min',target:1,unit:'次',upper:0,remind:'',pauses:[],withNote:false};
+ // 未指定方式的限制型习惯按累计创建，避免静默将“不超过”改写成“至少”。
+ const limited=a.rule==='max'||a.rule==='range';
+ const h=old||{id:id(),source:limited?'count':'check',start:today(),end:'',cycle:'day',rule:'min',target:1,unit:'次',upper:0,remind:'',pauses:[],withNote:false};
  const before=old?old.title+' · '+cycles[old.cycle]+' '+habitTarget(old)+' → ':'';
  const prior=h.source;
  if(old&&a.source&&a.source!==prior)throw Error('请新建另一种类型的习惯以保留历史记录');
@@ -96,6 +98,7 @@ function routine(d,a,old,access){
  }else{
   h.target=a.target??h.target;h.unit=aiText(h.unit,10);
   if(h.source==='check'){
+   if(limited)throw Error('单次打卡只支持至少目标，不超过或区间目标请用累计');
    h.rule='min';h.unit='次';
    if(!Number.isInteger(h.target)||h.cycle==='day'&&h.target!==1)throw Error('每天多次请使用累计习惯')
   }

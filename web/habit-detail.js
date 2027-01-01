@@ -64,7 +64,7 @@ function habitPage(){
  const target=cycles[h.cycle]+' '+habitTarget(h),period=h.cycle==='year'?a.slice(0,4)+' 年':h.cycle==='month'?monthName(mon(a)):windowLabel(a,b);
  const controls=ib('habitGoals','target','关联目标',k)+btn('pauseHabit',paused?'恢复':'暂停','','pauseBtn',k)+ib('editHabit','pen','编辑习惯',k,'editRule');
  const hitLabel=h.source==='check'?(daily.value?'撤销':'打卡'):h.source==='count'?'增减':h.source==='value'||isSport(h.source)?'记录':daily.value===null?'记录':'修改';
- fullPage(esc(h.title),trendNav()+`<div class="habitStat"><small>${target} · ${period}</small><strong>${fmtValue(h,s.value)}</strong><div class="periodScore">${s.ok?'已达标':s.value===null?'待记录':'未达标'}${track(h,s)}</div></div>
+ fullPage(esc(h.title),trendNav()+`<div class="habitStat"><small>${target} · ${period}</small><strong>${fmtValue(h,s.value)}</strong><div class="periodScore">${habitResult(h,s)}${track(h,s)}</div></div>
  ${heatGrid(h,range)}
  <div class="heatReadout"><span>${dateName(day)} · <b>${fmtValue(h,daily.value)}</b></span>${activeDay(h,day)?btn('habitHit',hitLabel,h.source==='count'?'plus':'pen','textbtn',k+':'+day):'<small>非记录期</small>'}</div>
  <div class="between"><h2>区间记录</h2><small>${range.length} 条</small></div><div>${range.reverse().map(r=>btn(isManual(h)?'logEdit':h.source==='sleep'?'sleepEdit':'healthEdit','<span>'+r.date+(r.title?' · '+esc(r.title):'')+(r.memo?'<small>'+esc(r.memo)+'</small>':'')+'</span><b>'+fmtValue(h,r.value)+'</b>','','habitReview',r.id)).join('')||'<small>这段时间还没有记录</small>'}</div>`,null,null,null,'habitPage denseDetail');

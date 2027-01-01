@@ -230,8 +230,73 @@ const check=async()=>{
  await checkTools();
  await checkAgentPlan();
  await checkMealAndProfile();
+ await checkCountRules();
  console.log('Passed forms, charts, migration, AI staging and navigation');w.close()
 };
+// 把浏览器时钟固定在季度末，检查实际按钮、跨日结算、目标和误触恢复。
+async function checkCountRules(){
+ const realNow=w.Date.now;
+ const day='2027-03-31',tomorrow='2027-04-01';
+ const setDay=d=>{w.Date.now=()=>Date.parse(d+'T12:00:00+08:00')};
+ setDay(day);
+ await page('health');
+ const create=async(rule,target,upper)=>{
+  await click('new','','.bottom ');await click('addHabit','','#modal ');
+  fill('title','累计测试'+rule);fill('source','count');fill('cycle','day');fill('rule',rule);
+  fill('target',String(target));if(upper)fill('upper',String(upper));
+  fill('unit','杯');fill('start','2027-01-01');fill('end',day);await save();
+  return t.data.habits.at(-1)
+ };
+ const key=h=>h.id+':'+day;
+ const visible=h=>!!$('.hCard > .countRow [data-act=habitHit][data-id="'+h.id+'"]');
+ const stat=h=>t.habitStat(h,day,day);
+ const cap=await create('max',3);
+ const score=()=>t.habitContribution(cap,{period:'2027-Q1'});
+ assert.equal(score().count,90);assert.equal(score().hits,0);
+ for(let cups=1;cups<=3;cups++){
+  await click('habitHit',cap.id);
+  assert.equal(stat(cap).value,cups);assert.ok(visible(cap)&&stat(cap).pending);
+  assert.equal(score().hits,0);
+ }
+ await click('habitDetail',key(cap));assert.match($('.periodScore').textContent,/待结算/);await click('close');
+ await click('habitHit',cap.id);assert.equal(visible(cap),false);assert.equal(stat(cap).over,true);
+ assert.match($('.finishedCounts summary').textContent,/已超限/);
+ $('.finishedCounts').open=true;await click('habitMinus',key(cap));
+ assert.equal(stat(cap).value,3);assert.ok(visible(cap));
+ await click('habitAdjust',key(cap));form().op.value='minus';fill('amount','1.5');await submit();
+ assert.equal(stat(cap).value,1.5);assert.ok(!$('#modal').open);
+ assert.equal(t.heatValues(cap,t.habitRows(cap)).get(day),1.5);
+ const minimum=await create('min',2);
+ await click('habitHit',minimum.id);assert.ok(visible(minimum));assert.ok(!stat(minimum).ok);
+ await click('habitHit',minimum.id);assert.ok(!visible(minimum)&&stat(minimum).ok);
+ assert.match($('.finishedCounts summary').textContent,/已达标/);
+ await click('habitMinus',key(minimum));assert.ok(visible(minimum));
+ const interval=await create('range',1,2);
+ await click('habitHit',interval.id);assert.ok(visible(interval)&&stat(interval).pending);
+ await click('habitHit',interval.id);assert.ok(visible(interval)&&stat(interval).pending);
+ await click('habitHit',interval.id);assert.ok(!visible(interval)&&stat(interval).over);
+ const zero=await create('max',0);
+ assert.equal(stat(zero).value,null);
+ await click('habitAdjust',key(zero));fill('amount','0');await submit();
+ assert.equal(stat(zero).value,0);assert.ok(visible(zero)&&!stat(zero).ok);
+ const week={...cap,cycle:'week',end:''};
+ const sample=[{date:day,value:2}];
+ assert.equal(t.habitStat(week,'2027-03-29','2027-04-04',[...sample,{date:tomorrow,value:2}]).value,2);
+ assert.equal(t.habitContribution(week,{period:'2027-03'}).hits,0);
+ assert.ok(t.habitStat(week,'2027-03-29',day,sample).pending);
+ assert.ok(t.habitStat(week,'2027-03-29','2027-04-04',sample,'2027-04-05').ok);
+ assert.ok(t.habitStat({...week,end:day},'2027-03-29','2027-04-04',sample,tomorrow).ok);
+ w.appResumed();setDay(tomorrow);w.appResumed();
+ assert.match($('.hCard h2').textContent,/今日打卡/);
+ assert.ok(!visible(cap));
+ assert.ok(stat(cap).ok&&stat(zero).ok);assert.ok(!stat(minimum).ok&&!stat(interval).ok);
+ assert.equal(score().hits,1);assert.equal(t.habitStat(cap,'2027-03-30','2027-03-30').ok,false);
+ const ai={skill:'routine',title:'测试上限',rule:'max',target:2,unit:'杯'};
+ assert.equal(t.stageActions([ai],new Set()).d.habits.at(-1).source,'count');
+ assert.throws(()=>t.stageActions([{...ai,source:'check'}],new Set()),/累计/);
+ w.Date.now=realNow;
+ console.log('累计上下限、区间、日终结算、跨月归属、撤销、明确为零及 AI 规则测试通过')
+}
 // 模拟原生桥接，仅使用虚构的照片和响应。测试不读取外部记录，也不发网络请求。
 async function checkMealAndProfile(){
  const photo='data:image/jpeg;base64,TEST_ONLY';

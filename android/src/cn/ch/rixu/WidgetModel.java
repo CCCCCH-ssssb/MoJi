@@ -106,6 +106,29 @@ final class WidgetModel {
     Map<String,Double> values(JSONObject h){
         return history.getOrDefault(h.optString("id"),Collections.emptyMap());
     }
+    // 按周期统计当前累计，保留每天的原值供热力图和增减使用。
+    Double countTotal(JSONObject h){
+        String from=HabitPlan.periodStart(h,today).toString(),end=today.toString();
+        Double total=null;
+        for(Map.Entry<String,Double> row:values(h).entrySet()){
+            String date=row.getKey();
+            if(date.compareTo(from)<0||date.compareTo(end)>0)continue;
+            total=(total==null?0:total)+row.getValue();
+        }
+        return total==null?null:Math.round(total*100)/100.0;
+    }
+    // 只收起今日清单中已结束的累计项，单习惯组件仍可继续记录。
+    List<JSONObject> todayHabits()throws Exception{
+        List<JSONObject> visible=new ArrayList<>();
+        for(JSONObject h:habits){
+            if("count".equals(h.optString("source"))){
+                Double total=countTotal(h);
+                if(total!=null&&HabitPlan.countFinished(h,total))continue;
+            }
+            visible.add(h);
+        }
+        return visible;
+    }
     static boolean fast(JSONObject h){
         String kind=h.optString("source");
         return kind.equals("count")||kind.equals("check")&&!h.optBoolean("withNote");

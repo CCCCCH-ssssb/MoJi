@@ -111,7 +111,7 @@ final class WidgetView {
         LocalDate date=kind==2?week():model.today;
         String route=kind==2?"week_"+date:kind==0?"tasks":"habits";
         open(card,route);open(heading,route);
-        List<JSONObject> rows=kind==1?model.habits:model.agenda(date,kind==0&&prefs.getBoolean("late",true),
+        List<JSONObject> rows=kind==1?model.todayHabits():model.agenda(date,kind==0&&prefs.getBoolean("late",true),
             kind==2||prefs.getBoolean("done",false));
         int count=WidgetModel.rowsPerPage(height,kind==2,rows.size());
         int pages=Math.max(1,(rows.size()+count-1)/count);
@@ -131,7 +131,7 @@ final class WidgetView {
             }
         }else if(kind!=2)text(counter,rows.size()+" 项",muted);
         if(rows.isEmpty()){
-            show(items,false);summary(kind==1?"去添加习惯  ›":kind==2?"当天暂无安排":"今天的清单已清空",route);
+            show(items,false);summary(kind==1?(model.habits.isEmpty()?"去添加习惯  ›":"今日暂无待打卡项"):kind==2?"当天暂无安排":"今天的清单已清空",route);
         }
         for(int index=page*count;index<Math.min(rows.size(),(page+1)*count);index++){
             JSONObject item=rows.get(index);
@@ -162,7 +162,7 @@ final class WidgetView {
         }
     }
     private String amount(JSONObject h){
-        Double amount=model.values(h).get(model.day(h));
+        Double amount="count".equals(h.optString("source"))?model.countTotal(h):model.values(h).get(model.day(h));
         if(amount==null)return "待记录";
         if(h.optString("source").equals("clock")||h.optString("source").equals("sleep"))return String.format(Locale.ROOT,"%02d:%02d",amount.intValue()/60,amount.intValue()%60);
         if(h.optString("source").equals("check"))return "已打卡";

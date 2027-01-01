@@ -128,7 +128,7 @@ function settings(){
   profileGroup('数据与工具',[
    ['manageData','book','数据管理与备份',localSize()],['widgetHelp','calendar','桌面小组件'],
    ['preferences','settings','设置','权限与调试']])+
-  '<small class="profileVersion">磨磨唧记 · 1.11.1</small>',null,null,null,'profilePage');
+  '<small class="profileVersion">磨磨唧记 · 1.11.2</small>',null,null,null,'profilePage');
 }
 function editName(){
  popup('编辑昵称',field('昵称','name',data.name,'text','required maxlength="25"'),
@@ -270,6 +270,14 @@ function openAlert(ref){
  }
 }
 let lastDay='';
+// 打卡页可能整晚留在前台。按北京时间换日，不修改历史日期，也不打断编辑。
+function refreshAtMidnight(){
+ const next=Date.parse(offset(today(),1)+'T00:00:00+08:00');
+ setTimeout(()=>{
+  if(!document.hidden&&lastDay!==today()&&!saving)appResumed();
+  refreshAtMidnight()
+ },Math.max(1000,next-Date.now()+100))
+}
 function appResumed(){
  syncWidgetChanges();
  if(signed)refreshSleep();
@@ -298,7 +306,7 @@ function installDeviceActions(){
   trial:v=>{Rixu.trial(v==='on');updatePermission();toast(v==='on'?'已安排，请返回桌面或锁屏测试':'测试已取消')},
   appPower:()=>Rixu.appSettings(),permission:()=>Rixu.permission(),exact:()=>Rixu.exactSettings(),test:()=>Rixu.test()
  });
- lastDay=today()
+ lastDay=today();refreshAtMidnight()
 }
 
 const channelOK=v=>v===undefined||['message','ring','email'].includes(v);
